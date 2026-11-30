@@ -1,6 +1,10 @@
 // By svmovo - Poliwag Text Fix: segment panel (N, Fix, Replace). No AI, only the fixed rules.
 (function () {
-  if (window !== window.top || window.__pwPanel) return;
+  if (window.__pwPanel) return;
+  // top frame always; a sub-frame only when the top frame cannot reach into it (cross-origin) and it holds segments
+  var isTop = window === window.top;
+  var topCanSee = true;
+  if (!isTop) { try { void window.top.document.body; } catch (e) { topCanSee = false; } if (topCanSee) return; }
   window.__pwPanel = true;
   var on = true;
   function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
@@ -152,8 +156,10 @@
       host.style.top = top + 'px';
     } catch (e) {}
   }
-  setInterval(avoidOld, 1500);
-  function mount() { if (!host.isConnected) (document.body || document.documentElement).appendChild(host); host.style.display = on ? 'block' : 'none'; avoidOld(); }
+  setInterval(function () { if (on && (!host.isConnected)) mount(); avoidOld(); }, 1500);
+  function hasSegs() { return !!document.querySelector('tr.pw-seg, textarea[data-field="text"]'); }
+  function mount() {
+    if (!isTop && !hasSegs()) return; if (!host.isConnected) (document.body || document.documentElement).appendChild(host); host.style.display = on ? 'block' : 'none'; avoidOld(); }
   try {
     chrome.storage.local.get({ panelOn: true }, function (r) { on = r.panelOn !== false; mount(); });
     chrome.storage.onChanged.addListener(function (c) { if (c.panelOn) { on = c.panelOn.newValue !== false; mount(); } });

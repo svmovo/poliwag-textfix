@@ -38,3 +38,6 @@ Number keys never type on the annotate page. 1/2/4 keep their play/mute jobs; an
 
 ## v1.9.0
 Repeated dots (..., ....) become one dot. Tashkeel (fatha, damma, kasra, tanwin, shadda, sukun, dagger alif) and tatweel are removed. Hamza letters stay as written; set HAMZA_MODE to strip in fix.js to turn them into plain letters. By svmovo
+
+## v1.10.0
+A pronoun ending written separately is joined to the word before it: هقول لك becomes هقولك, هاقول لك becomes هقولك, قال لي becomes قالي, جاب لنا becomes جابلنا (pattern only, no word list). Not joined after function words, definite nouns (ال), words ending in ة, number words, or when the next word is not a pronoun (ده ل محمد stays). By svmovo

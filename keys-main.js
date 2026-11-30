@@ -56,19 +56,59 @@
     }
     return null;
   }
+
+  // ---- Maven's own segment rows: each row has a play button for the segment's channel.
+  function docsK() {
+    var out = [];
+    (function walk(doc, depth) {
+      if (!doc || depth > 4) return;
+      out.push(doc);
+      var fr = doc.querySelectorAll('iframe, frame');
+      for (var i = 0; i < fr.length; i++) { var d = null; try { d = fr[i].contentDocument; } catch (e) {} if (d) walk(d, depth + 1); }
+    })(document, 0);
+    return out;
+  }
+  function segRows() {
+    var out = [];
+    docsK().forEach(function (d) { [].forEach.call(d.querySelectorAll('tr.pw-seg, [data-seg-row]'), function (r) { out.push(r); }); });
+    return out;
+  }
+  function rowBtn(r) { return r.querySelector('button[data-action="play"], button.pw-seg-play'); }
+  function rowChan(r) { var s = r.querySelector('select[data-field="channel"]'); return s ? String(s.value) : null; }
+  function btnPlaying(b) {
+    if (!b) return false;
+    if (b.getAttribute('aria-pressed') === 'true') return true;
+    if (/\bpause\b/i.test(b.getAttribute('aria-label') || '')) return true;
+    if (b.querySelector('[class*="pause"]')) return true;
+    return /is-playing|playing/.test(b.className + ' ' + ((b.closest('tr') || {}).className || ''));
+  }
+  function curRowK() { for (var i = 0, ds = docsK(); i < ds.length; i++) { var c = ds[i].querySelector('[data-pwtf-current]'); if (c) return c; } return null; }
+  function pickRow(rows, chan, cur) {
+    var c = rows.filter(function (r) { return rowBtn(r) && rowChan(r) === String(chan); });
+    if (!c.length) return null;
+    if (cur && c.indexOf(cur) >= 0) return cur;
+    if (cur) { var ci = rows.indexOf(cur); c.sort(function (a, b) { return Math.abs(rows.indexOf(a) - ci) - Math.abs(rows.indexOf(b) - ci); }); }
+    return c[0];
+  }
+  function rowsHaveChannels(rows) { return rows.length && rows.some(function (r) { return rowBtn(r) && rowChan(r) !== null; }); }
+  function stopRowsExcept(rows, keep) { rows.forEach(function (r) { var b = rowBtn(r); if (b && keep.indexOf(b) < 0 && btnPlaying(b)) b.click(); }); }
+
+  // No floating element: the message goes to the top bar (if it is there).
   function toast(msg) {
-    var d = document.getElementById('pwkeys-toast');
-    if (!d) {
-      d = document.createElement('div'); d.id = 'pwkeys-toast';
-      d.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#1c2333;color:#fff;padding:8px 14px;border-radius:8px;font:14px Segoe UI,Tahoma,sans-serif;z-index:2147483647;direction:rtl;pointer-events:none';
-      (document.body || document.documentElement).appendChild(d);
-    }
-    d.textContent = msg; d.style.display = 'block';
-    clearTimeout(d._t); d._t = setTimeout(function () { d.style.display = 'none'; }, 1400);
+    try { (window.top.document || document).dispatchEvent(new CustomEvent('pwkeys-toast', { detail: String(msg) })); } catch (e) { try { document.dispatchEvent(new CustomEvent('pwkeys-toast', { detail: String(msg) })); } catch (e2) {} }
   }
   function toggleChannel(k) {
     var ms = allMedia();
     var target = null;
+    var rws = ms.length >= 2 ? [] : segRows();
+    if (rowsHaveChannels(rws)) {
+      var pr = pickRow(rws, k, curRowK());
+      if (!pr) { toast('مفيش سيجمنت على قناة ' + k); return false; }
+      var pb = rowBtn(pr), was = btnPlaying(pb);
+      if (!was && cfg.stopOthers) stopRowsExcept(rws, [pb]);
+      pb.click(); toast('قناة ' + k + (was ? ' ⏸' : ' ▶'));
+      return true;
+    }
     if (ms.length >= 2) target = ms[k] || null;
     else {
       var lb = laneButton(lanes()[k] || null);
@@ -90,6 +130,17 @@
   }
   function toggleAll() {
     var ms = allMedia();
+    var rws0 = ms.length >= 2 ? [] : segRows();
+    if (rowsHaveChannels(rws0)) {
+      var cur0 = curRowK(), chans = [];
+      rws0.forEach(function (r) { var c = rowChan(r); if (c !== null && rowBtn(r) && chans.indexOf(c) < 0) chans.push(c); });
+      chans.sort();
+      var picks = chans.map(function (c) { return pickRow(rws0, c, cur0); }).filter(Boolean).map(rowBtn);
+      var playing = rws0.map(rowBtn).filter(function (b) { return b && btnPlaying(b); });
+      if (playing.length) { playing.forEach(function (b) { b.click(); }); toast('الكل ⏸'); }
+      else { picks.forEach(function (b) { b.click(); }); toast('الكل ▶ (' + picks.length + ')'); }
+      return picks.length > 0;
+    }
     if (ms.length) {
       var anyPlaying = ms.some(function (m) { return !m.paused; });
       if (anyPlaying) { ms.forEach(function (m) { if (!m.paused) m.pause(); }); toast('الكل ⏸'); }

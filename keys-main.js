@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', '', ''], stopOthers: true, all: ['Digit4', ''] };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''] };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -29,10 +29,18 @@
   function allMedia() {
     var out = [];
     walk(document, out);
-    media.forEach(function (m) { if (out.indexOf(m) < 0) out.push(m); });
-    return out.filter(function (m) { return !!(m.currentSrc || m.src || m.srcObject); });
+    var extra = media.filter(function (m) { return out.indexOf(m) < 0 && !m.isConnected && !m.paused && !m.ended; });
+    var list = out.concat(extra);
+    list = list.filter(function (m) { return !!(m.currentSrc || m.src || m.srcObject); });
+    var cur = document.querySelector('[data-pwtf-current]');
+    if (cur) { var inRow = list.filter(function (m) { return cur.contains(m); }); if (inRow.length >= 2) return inRow; }
+    return list;
   }
-  function lanes() { return [].slice.call(document.querySelectorAll('.pw-lane-wave')); }
+  function lanes() {
+    var cur = document.querySelector('[data-pwtf-current]');
+    var inRow = cur ? [].slice.call(cur.querySelectorAll('.pw-lane-wave')) : [];
+    return inRow.length ? inRow : [].slice.call(document.querySelectorAll('.pw-lane-wave'));
+  }
   var PLAY = /(^|\b)(play|pause|تشغيل|إيقاف)(\b|$)/i;
   function laneButton(lane) {
     var node = lane;

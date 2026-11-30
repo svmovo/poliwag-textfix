@@ -43,6 +43,17 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
       render();
     } catch (e) { $('err').textContent = String(e.message || e); }
   };
+  $('showbar').onclick = async function () {
+    $('err').textContent = '';
+    try {
+      await chrome.storage.local.set({ panelOn: true });
+      var t = { tabId: tab.id, allFrames: true };
+      await chrome.scripting.executeScript({ target: t, files: ['fix.js', 'autofix.js', 'panel.js'] });
+      chrome.scripting.executeScript({ target: t, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
+      chrome.scripting.executeScript({ target: t, files: ['keys-bridge.js'] }).catch(function () {});
+      $('err').style.color = '#1a7f37'; $('err').textContent = 'تم. البار فوق في الصفحة.';
+    } catch (e) { $('err').style.color = '#b42318'; $('err').textContent = 'مقدرتش: ' + String(e.message || e) + ' (دوس تفعيل في الموقع ده الأول)'; }
+  };
   $('live').onchange = function () { chrome.storage.local.set({ autoOn: $('live').checked }); };
   $('panelon').onchange = function () { chrome.storage.local.set({ panelOn: $('panelon').checked }); };
   render();

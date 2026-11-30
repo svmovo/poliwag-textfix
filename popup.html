@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Poliwag Text Fix</title>
+<style>
+body{width:460px;margin:0;padding:12px;font-family:Segoe UI,Tahoma,Arial,sans-serif;background:#f6f7fb;color:#1c2333}
+h1{font-size:16px;margin:0 0 8px}
+label{display:block;font-size:12px;margin:8px 0 3px;color:#555}
+textarea{font-family:'Segoe UI',Tahoma,'Noto Naskh Arabic','Noto Sans Arabic',Arial,sans-serif;letter-spacing:0;width:100%;box-sizing:border-box;height:120px;font-size:17px;padding:8px;border:1px solid #c9cfdd;border-radius:8px;resize:vertical;direction:rtl}
+#out{background:#eefaf0}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}
+button{padding:8px 14px;border:0;border-radius:8px;background:#3057d5;color:#fff;font-size:14px;cursor:pointer}
+button.sec{background:#8a93a8}
+.ok{color:#1a7f37;font-size:12px}
+footer{margin-top:8px;font-size:11px;color:#777;text-align:center}
+.krow{display:flex;gap:8px;align-items:center;margin:4px 0}.krow span{width:110px;white-space:nowrap}.kbtn{min-width:90px}</style></head><body>
+<h1>Poliwag Text Fix</h1>
+<label for="inp">الصق النص هنا</label>
+<textarea id="inp" autofocus placeholder="الصق النص..."></textarea>
+<label for="out">النص بعد التصحيح</label>
+<textarea id="out" readonly></textarea>
+<div class="row">
+<button id="copy">نسخ</button>
+<button id="clear" class="sec">مسح</button>
+<label style="margin:0"><input type="checkbox" id="auto" checked> نسخ تلقائي بعد اللصق</label>
+<span id="msg" class="ok"></span>
+</div>
+<div id="site" style="margin-top:10px;padding-top:8px;border-top:1px solid #d5d9e5;font-size:13px">
+<div style="font-weight:600;margin-bottom:4px">تصحيح تلقائي جوه صفحة Poliwag</div>
+<div id="where" style="font-size:11px;color:#666;direction:ltr;text-align:right"></div>
+<div id="need" hidden><button id="enable">تفعيل في الموقع ده</button></div>
+<div id="active" hidden><label><input type="checkbox" id="live" checked> التصحيح التلقائي شغال</label><br><label><input type="checkbox" id="panelon" checked> لوحة رقم السيجمنت (فيكس / استبدال) ظاهرة</label></div>
+<div id="err" style="color:#b42318;font-size:12px"></div>
+</div>
+<div style="margin-top:10px;padding-top:8px;border-top:1px solid #d5d9e5;font-size:13px">
+<div style="font-weight:600;margin-bottom:4px">اختصارات تشغيل/إيقاف الصوت لكل قناة</div>
+<label><input type="checkbox" id="keyson"> الاختصارات شغالة</label><br>
+<label><input type="checkbox" id="stopothers"> وقّف باقي القنوات لما أشغّل قناة</label>
+<div id="keyrows"></div>
+<div style="font-size:11px;color:#666;margin-top:4px">مش بتشتغل وانت بتكتب في أي خانة. دوس على الزر واختار الحرف اللي عايزه.</div>
+</div>
+<footer>By svmovo</footer>
+<style>[hidden]{display:none!important}</style><script src="fix.js"></script><script src="popup.js"></script>
+</body></html>

@@ -44,3 +44,4 @@ A pronoun ending written separately is joined to the word before it: هقول ل
 
 ## v1.11.0
 Teens written as words (ثمانية عشر، تسعة عشر، all 11 to 19, also with و before and colloquial spellings) become the colloquial form (تمنتاشر، تسعتاشر). Odd spaces (non-breaking, invisible marks) are treated as normal spaces, which also fixes missed joins like جايب لي. بالنسبة لي becomes بالنسبالي. By svmovo
+Also in v1.11.0: ما + verb + ش is joined as م (ما عملتش -> معملتش; short hollow verbs with damma/kasra get the vowel letter: ما رُحتش -> مروحتش, ما جِبتش -> مجيبتش). First person present با/بأ + verb loses the alif (باقول، بأحس، باحب -> بقول، بحس، بحب), except common nouns/names and words like باستمرار. By svmovo

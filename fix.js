@@ -151,12 +151,37 @@
       var k = normKey(w);
       var bm = /^([وف]?)بالنسب[ةه]$/.exec(k);
       if (bm) return pre + bm[1] + 'بالنسبا' + p;  // بالنسبة لي -> بالنسبالي
-      if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةى]$/.test(w) || isNumKey(k)) return m;
+      if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةىش]$/.test(w) || isNumKey(k)) return m;
       if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
       if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
       // after a long vowel + ل (قال, قول) the two ل merge into one: هقول لك -> هقولك; otherwise plain join: جاب لك -> جابلك
       if (/[\u0627\u0648]\u0644$/.test(w)) p = p.slice(1);
       return pre + w + p;
+    });
+  }
+  // ---- negation: ما + verb + ش joined as م (ما عملتش -> معملتش). Tashkeel on short hollow verbs decides the vowel letter (By svmovo)
+  var AR1 = '[\u0621-\u064A]', MK = '[\u064B-\u0652\u0670]*';
+  var NEG_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \\t]+((?:' + AR1 + MK + '){2,}\u0634' + MK + ')(?![\u0621-\u064A])', 'g');
+  var HOLLOW_RE = new RegExp('^(' + AR1 + ')([\u064F\u0650])[\u064E\u064F\u0650\u0651\u0652]*(' + AR1 + ')' + MK + '((?:\u062A|\u0646\u0627|\u062A\u064A|\u062A\u0648|\u062A\u0648\u0627)?)' + MK + '\u0634' + MK + '$');
+  function joinNegation(t) {
+    return t.replace(NEG_RE, function (m, pre, wf, w) {
+      var h = HOLLOW_RE.exec(w);
+      if (h && h[0].charAt(2) !== '\u0652') {
+        // damma -> و, kasra -> ي (only for C+vowel+C+suffix+ش shapes, e.g. رُحتش, جِبتش); skip if the vowel letter is already there
+        var vowel = h[2] === '\u064F' ? '\u0648' : '\u064A';
+        if (h[3] !== vowel && h[1] !== vowel) w = h[1] + vowel + h[3] + h[4] + '\u0634';
+      }
+      return pre + wf + '\u0645' + w;
+    });
+  }
+  // ---- first person present: با/بأ + verb -> ب + verb (باقول -> بقول). Conservative: no nouns/names list below, no ال, no noun endings.
+  var BA_NOUN = /^(باب|بابا|بارد|باكر|باقي|باص|بار|بانك|بالغ|بازار|بادي|باريس|باسم|باسل|بالون|بايظ|بابور|بات|باي|باشا|باطل|باهت|باهر|بارع|بائع|بائس|بالفعل|بأس|بأي|بأن|بأكمله|بأكملها|بادرة|باهظ|بالله|باحث|باحثة|بازل|باذنجان|بامية|باميه|بانيو|باتشوالي|بايك|بايب|باند|باسبور|باستا|باسورد|بانر|بادج|باركينج|بارتي|باردة|بارزة|بابل|بابك)$/;
+  var BA_RE = new RegExp('(^|[^' + AR_L + '])([\u0648\u0641]?)(\u0628[\u0627\u0623])([' + AR_L + ']{2,5})(?![' + AR_L + '])', 'g');
+  function joinFirstPerson(t) {
+    return t.replace(BA_RE, function (m, pre, wf, ba, stem) {
+      var w = ba + stem;
+      if (BA_NOUN.test(w) || /^(ست|نت|خت|مت|حت|جت|ل)/.test(stem) || /(\u0629|\u0647|\u0627\u062A|\u0627\u0646|\u064A\u0646|\u0648\u0646|\u0649)$/.test(stem)) return m;
+      return pre + wf + '\u0628' + stem;
     });
   }
   function fixText(input, opts) {
@@ -180,6 +205,8 @@
     });
     // 5) feminine kasra at the end of a word becomes ya (انتِ -> انتي)
     t = t.replace(/([\u0621-\u064A])[\u064E\u064F\u0651\u0652]*\u0650[\u064E\u064F\u0651\u0652]*(?![\u0621-\u064A\u064B-\u0652])/g, '$1ي');
+    // 5a) negation ما + verb + ش (needs tashkeel, so before it is removed)
+    t = joinNegation(t);
     // 5b) remove tashkeel (fatha, damma, kasra, tanwin, shadda, sukun, dagger alif, small marks) and tatweel
     t = t.replace(/[\u064B-\u0652\u0653-\u065F\u0670\u0640]/g, '');
     // 5c) hamza: letters are kept unless HAMZA_MODE is 'strip' (the filler آ is never touched)
@@ -188,6 +215,7 @@
     }
 
     // 5d) separated pronoun endings are joined to the word before them
+    t = joinFirstPerson(t);
     t = joinPronouns(t);
 
     // 6) punctuation: only period, comma and question mark are allowed

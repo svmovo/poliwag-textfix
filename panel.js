@@ -71,12 +71,11 @@
     '<div class="bar" id="bar">' +
       '<div class="brand"><b>Poliwag</b><span>Text Fix · By svmovo</span></div><div class="sep"></div>' +
       '<span class="find"><label for="n">N°</label><input id="n" inputmode="numeric" autocomplete="off" aria-label="رقم السيجمنت"></span>' +
-      '<button class="btn fix" id="fix">بحث</button><button class="btn prv" id="prv">السابق</button>' +
-      '<button class="pbtn" id="play" title="تشغيل / إيقاف السيجمنت">▶</button>' +
+      '<button class="btn fix" id="fix">بحث</button><button class="btn prv" id="prv">السابق</button><button class="btn nxt" id="nxt">التالي</button>' +
       '<span class="seg" id="seg" dir="rtl"></span>' +
       '<div class="out empty" id="out" dir="rtl" title="">اكتب رقم السيجمنت ودوس بحث</div>' +
       '<span class="note muted" id="note"></span>' +
-      '<button class="btn nxt" id="nxt">التالي</button><button class="btn keep" id="keep">احتفاظ</button><button class="btn green" id="rep" disabled>استبدال</button>' +
+      '<button class="btn green" id="rep" disabled>استبدال</button>' +
       '<button class="min" id="hide" title="تصغير">▾</button>' +
     '</div>';
   var $ = function (id) { return sh.getElementById(id); };
@@ -102,7 +101,7 @@
     try { (ta.closest('tr') || ta).scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
     allDocs().forEach(function (d) { var o = d.querySelectorAll('[data-pwtf-current]'); for (var k = 0; k < o.length; k++) o[k].removeAttribute('data-pwtf-current'); });
     var rw = findRow(n); if (rw) rw.setAttribute('data-pwtf-current', '1');
-    lastN = n; $('seg').textContent = 'نقيب #' + n;
+    lastN = n; $('seg').textContent = 'سيجمنت #' + n;
     cur = { n: n, ta: ta, fixed: fixed, orig: orig };
     show(fixed || '(فاضي)');
     if (!orig.trim()) { note('#' + n + ' النص فاضي', 'err'); return; }
@@ -133,14 +132,7 @@
     if (base <= 0 || !segTextarea(String(base - 1))) { note('ده أول سيجمنت', 'err'); return; }
     $('n').value = String(base - 1); doFix();
   }
-  function doPlay() {
-    var rw = lastN !== null ? findRow(lastN) : null;
-    var b = rw && rw.querySelector('button[data-action="play"], button.pw-seg-play');
-    if (!b) { note('دوس بحث الأول', 'err'); return; }
-    b.click();
-  }
-  $('prv').onclick = doPrev; $('play').onclick = doPlay;
-  $('keep').onclick = function () { if (lastN === null) { note('دوس بحث الأول', 'err'); return; } doNext(); };
+  $('prv').onclick = doPrev;
   $('fix').onclick = doFix;
   $('rep').onclick = doReplace;
   $('nxt').onclick = doNext;

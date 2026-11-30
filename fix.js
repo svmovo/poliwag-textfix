@@ -137,6 +137,23 @@
       return pct ? w + ' في المية' : w;
     });
   }
+  // ---- separated pronoun endings joined to the verb: "هاقول لك" -> "هقولك" (By svmovo). Pattern only, no word list.
+  var PRON = 'لك|لي|له|لها|لهم|لنا|لكم|لكن|لهن'.replace('|لكن', '');
+  // words that are not verbs and must not swallow the pronoun ("ده لك", "من لي", "الكتاب لك", "ما لك")
+  var NO_JOIN = /^(في|من|على|الى|إلى|الي|عن|مع|ده|دي|دول|هذا|هذه|هذي|ذلك|تلك|او|أو|ثم|بس|لكن|ولكن|ان|إن|أن|انه|انها|لا|ما|مش|هو|هي|هم|انا|أنا|انت|أنت|احنا|نحن|كل|بين|عند|قبل|بعد|حتى|لما|لو|اذا|إذا|الا|إلا|ولا|يعني|كمان|اوي|جدا|ايه|ليه|فين|مين|ازاي|امتى|كام|زي|دلوقتي|فوق|تحت|طيب|هات|هاك)$/;
+  var AR_L = '\\u0621-\\u064A';
+  var JOIN_RE = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,})[ \\t]+(' + PRON + ')(?![' + AR_L + '])', 'g');
+  function joinPronouns(t) {
+    return t.replace(JOIN_RE, function (m, pre, w, p) {
+      var k = normKey(w);
+      if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةى]$/.test(w) || isNumKey(k)) return m;
+      if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
+      if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
+      // after a long vowel + ل (قال, قول) the two ل merge into one: هقول لك -> هقولك; otherwise plain join: جاب لك -> جابلك
+      if (/[\u0627\u0648]\u0644$/.test(w)) p = p.slice(1);
+      return pre + w + p;
+    });
+  }
   function fixText(input, opts) {
     var t = String(input == null ? '' : input);
     t = t.replace(/\r\n?/g, '\n');
@@ -163,6 +180,9 @@
     if (((opts && opts.hamza) || HAMZA_MODE) === 'strip') {
       t = t.replace(/[أإٱ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '');
     }
+
+    // 5d) separated pronoun endings are joined to the word before them
+    t = joinPronouns(t);
 
     // 6) punctuation: only period, comma and question mark are allowed
     t = t.replace(/[،]/g, ',').replace(/[؟]/g, '?').replace(/[؛;:]/g, ',').replace(/[!\u203C\u2049]/g, '.');

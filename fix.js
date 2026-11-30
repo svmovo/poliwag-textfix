@@ -30,6 +30,8 @@
     'ستة عشر': 'ستاشر', 'ست عشرة': 'ستاشر', 'سبعة عشر': 'سبعتاشر', 'سبع عشرة': 'سبعتاشر', 'ثمانية عشر': 'تمنتاشر', 'ثماني عشرة': 'تمنتاشر', 'ثمان عشرة': 'تمنتاشر',
     'تسعة عشر': 'تسعتاشر', 'تسع عشرة': 'تسعتاشر'
   };
+  var UNIT_TEEN = {};
+  [['احداشر', 'احد احدي واحد حداشر'], ['اتناشر', 'اثنا اثني اثنتا اثنتي اتنين اتنا'], ['تلتاشر', 'ثلاثة ثلاث تلاتة تلات تلت'], ['اربعتاشر', 'اربعة اربع'], ['خمستاشر', 'خمسة خمس'], ['ستاشر', 'ستة ست'], ['سبعتاشر', 'سبعة سبع'], ['تمنتاشر', 'ثمانية ثماني ثمان تمانية تماني تمنية تمن ثمنية'], ['تسعتاشر', 'تسعة تسع']].forEach(function (p) { p[1].split(' ').forEach(function (w) { UNIT_TEEN[w] = p[0]; }); });
   var THOUSANDS = { 'ثلاثة': 'تلات', 'ثلاث': 'تلات', 'تلاتة': 'تلات', 'اربعة': 'اربع', 'اربع': 'اربع', 'خمسة': 'خمس', 'خمس': 'خمس', 'ستة': 'ست', 'ست': 'ست', 'سبعة': 'سبع', 'سبع': 'سبع', 'ثمانية': 'تمن', 'ثماني': 'تمن', 'ثمان': 'تمن', 'تمانية': 'تمن', 'تسعة': 'تسع', 'تسع': 'تسع', 'عشرة': 'عشر', 'عشر': 'عشر' };
   var HUNDREDS = { 'ثلاثة': 'تلتمية', 'ثلاث': 'تلتمية', 'تلاتة': 'تلتمية', 'اربعة': 'ربعمية', 'اربع': 'ربعمية', 'خمسة': 'خمسمية', 'خمس': 'خمسمية', 'ستة': 'ستمية', 'ست': 'ستمية', 'سبعة': 'سبعمية', 'سبع': 'سبعمية', 'ثمانية': 'تمنمية', 'ثماني': 'تمنمية', 'ثمان': 'تمنمية', 'تمانية': 'تمنمية', 'تسعة': 'تسعمية', 'تسع': 'تسعمية' };
   // words that never count as a counted noun after a number
@@ -39,7 +41,7 @@
     return w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ئ');
   }
   function splitPrefix(k) { // optional leading و
-    if (k.length > 2 && k.charAt(0) === 'و' && (NUM[k.slice(1)] !== undefined || /^(الاف|الفان|الفين|مائة|مئة)/.test(k.slice(1)))) return ['و', k.slice(1)];
+    if (k.length > 2 && k.charAt(0) === 'و' && (NUM[k.slice(1)] !== undefined || UNIT_TEEN[k.slice(1)] !== undefined || /^(الاف|الفان|الفين|مائة|مئة)/.test(k.slice(1)))) return ['و', k.slice(1)];
     return ['', k];
   }
   function isNumKey(k) { var r = splitPrefix(k)[1]; return NUM[r] !== undefined || r === 'الف' || r === 'مليون' || r === 'مليار' || r === 'مليونين' || r === 'ملايين' || r === 'صفر' || r === 'واحد'; }
@@ -65,7 +67,8 @@
       // two-word phrases
       if (n >= 0) {
         var pair = k + ' ' + nk[1];
-        if (!nk[0] && TEENS[pair]) { out.push(pw + TEENS[pair]); i = n; continue; }
+        var teen = TEENS[pair] || ((nk[1] === 'عشر' || nk[1] === 'عشرة') && UNIT_TEEN[k]);
+        if (!nk[0] && teen) { out.push(pw + teen); i = n; continue; }
         if (!nk[0] && (nk[1] === 'الاف' || nk[1] === 'الاف') && THOUSANDS[k]) { out.push(pw + THOUSANDS[k] + ' تلاف'); i = n; continue; }
         if (!nk[0] && (nk[1] === 'مائة' || nk[1] === 'مئة') && HUNDREDS[k]) { out.push(pw + HUNDREDS[k]); i = n; continue; }
       }
@@ -146,6 +149,8 @@
   function joinPronouns(t) {
     return t.replace(JOIN_RE, function (m, pre, w, p) {
       var k = normKey(w);
+      var bm = /^([وف]?)بالنسب[ةه]$/.exec(k);
+      if (bm) return pre + bm[1] + 'بالنسبا' + p;  // بالنسبة لي -> بالنسبالي
       if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةى]$/.test(w) || isNumKey(k)) return m;
       if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
       if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
@@ -157,6 +162,7 @@
   function fixText(input, opts) {
     var t = String(input == null ? '' : input);
     t = t.replace(/\r\n?/g, '\n');
+    t = t.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');  // odd spaces and invisible marks
     var tags = [];
     t = t.replace(/\[[^\]\[\n]{1,40}\]/g, function (m) { tags.push(m); return 'ZQTAG' + (tags.length - 1) + 'ZQ'; });
 

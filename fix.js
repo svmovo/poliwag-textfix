@@ -1,7 +1,88 @@
 (function (root) {
   var MARKS = '[\\u064B-\\u0652\\u0670]*'; // Arabic diacritics
 
-  // ---- numbers as Egyptian colloquial words (By svmovo) ----
+  // ---- number words: formal Arabic -> Egyptian colloquial spelling (By svmovo). Digits are never touched.
+  var NUM = {
+    'اثنان': 'اتنين', 'اثنين': 'اتنين', 'اثنتان': 'اتنين', 'اثنتين': 'اتنين', 'اتنين': 'اتنين',
+    'ثلاثة': ['تلاتة', 'تلت'], 'تلاتة': ['تلاتة', 'تلت'], 'ثلاث': ['تلات', 'تلت'], 'تلات': ['تلات', 'تلت'],
+    'اربعة': ['اربعة', 'اربع'], 'اربع': ['اربع', 'اربع'],
+    'خمسة': ['خمسة', 'خمس'], 'خمس': ['خمس', 'خمس'],
+    'ستة': ['ستة', 'ست'], 'ست': ['ست', 'ست'],
+    'سبعة': ['سبعة', 'سبع'], 'سبع': ['سبع', 'سبع'],
+    'ثمانية': ['تمانية', 'تمن'], 'تمانية': ['تمانية', 'تمن'], 'ثماني': ['تمن', 'تمن'], 'ثمان': ['تمن', 'تمن'], 'تمن': ['تمن', 'تمن'],
+    'تسعة': ['تسعة', 'تسع'], 'تسع': ['تسع', 'تسع'],
+    'عشرة': ['عشرة', 'عشر'], 'عشر': ['عشر', 'عشر'],
+    'عشرون': 'عشرين', 'عشرين': 'عشرين', 'ثلاثون': 'تلاتين', 'ثلاثين': 'تلاتين', 'اربعون': 'اربعين', 'اربعين': 'اربعين',
+    'خمسون': 'خمسين', 'خمسين': 'خمسين', 'ستون': 'ستين', 'ستين': 'ستين', 'سبعون': 'سبعين', 'سبعين': 'سبعين',
+    'ثمانون': 'تمانين', 'ثمانين': 'تمانين', 'تمانين': 'تمانين', 'تسعون': 'تسعين', 'تسعين': 'تسعين',
+    'مائة': 'مية', 'مئة': 'مية', 'ميه': 'مية', 'مائتان': 'ميتين', 'مئتان': 'ميتين', 'مائتين': 'ميتين', 'مئتين': 'ميتين', 'ميتان': 'ميتين',
+    'ثلاثمائة': 'تلتمية', 'ثلاثمئة': 'تلتمية', 'ثلثمائة': 'تلتمية', 'اربعمائة': 'ربعمية', 'اربعمئة': 'ربعمية',
+    'خمسمائة': 'خمسمية', 'خمسمئة': 'خمسمية', 'ستمائة': 'ستمية', 'ستمئة': 'ستمية', 'سبعمائة': 'سبعمية', 'سبعمئة': 'سبعمية',
+    'ثمانمائة': 'تمنمية', 'ثمانمئة': 'تمنمية', 'ثمانيمائة': 'تمنمية', 'تسعمائة': 'تسعمية', 'تسعمئة': 'تسعمية',
+    'الفان': 'الفين', 'الفين': 'الفين', 'الاف': 'تلاف', 'مليونان': 'مليونين', 'مليونين': 'مليونين'
+  };
+  ['تلاتين','مية','ميتين','تلتمية','ربعمية','خمسمية','ستمية','سبعمية','تمنمية','تسعمية','احداشر','اتناشر','تلتاشر','اربعتاشر','خمستاشر','ستاشر','سبعتاشر','تمنتاشر','تسعتاشر'].forEach(function (w) { if (NUM[w] === undefined) NUM[w] = w; });
+  var TEENS = {
+    'احد عشر': 'احداشر', 'احدي عشرة': 'احداشر', 'احدي عشر': 'احداشر', 'اثنا عشر': 'اتناشر', 'اثني عشر': 'اتناشر', 'اثنتا عشرة': 'اتناشر', 'اثنتي عشرة': 'اتناشر',
+    'ثلاثة عشر': 'تلتاشر', 'ثلاث عشرة': 'تلتاشر', 'اربعة عشر': 'اربعتاشر', 'اربع عشرة': 'اربعتاشر', 'خمسة عشر': 'خمستاشر', 'خمس عشرة': 'خمستاشر',
+    'ستة عشر': 'ستاشر', 'ست عشرة': 'ستاشر', 'سبعة عشر': 'سبعتاشر', 'سبع عشرة': 'سبعتاشر', 'ثمانية عشر': 'تمنتاشر', 'ثماني عشرة': 'تمنتاشر', 'ثمان عشرة': 'تمنتاشر',
+    'تسعة عشر': 'تسعتاشر', 'تسع عشرة': 'تسعتاشر'
+  };
+  var THOUSANDS = { 'ثلاثة': 'تلات', 'ثلاث': 'تلات', 'تلاتة': 'تلات', 'اربعة': 'اربع', 'اربع': 'اربع', 'خمسة': 'خمس', 'خمس': 'خمس', 'ستة': 'ست', 'ست': 'ست', 'سبعة': 'سبع', 'سبع': 'سبع', 'ثمانية': 'تمن', 'ثماني': 'تمن', 'ثمان': 'تمن', 'تمانية': 'تمن', 'تسعة': 'تسع', 'تسع': 'تسع', 'عشرة': 'عشر', 'عشر': 'عشر' };
+  var HUNDREDS = { 'ثلاثة': 'تلتمية', 'ثلاث': 'تلتمية', 'تلاتة': 'تلتمية', 'اربعة': 'ربعمية', 'اربع': 'ربعمية', 'خمسة': 'خمسمية', 'خمس': 'خمسمية', 'ستة': 'ستمية', 'ست': 'ستمية', 'سبعة': 'سبعمية', 'سبع': 'سبعمية', 'ثمانية': 'تمنمية', 'ثماني': 'تمنمية', 'ثمان': 'تمنمية', 'تمانية': 'تمنمية', 'تسعة': 'تسعمية', 'تسع': 'تسعمية' };
+  // words that never count as a counted noun after a number
+  var NOT_NOUN = {}; 'جنيه جنيها دولار دولارا ريال درهم دينار قرش من في على الى عن مع او ثم بس لكن ده دي دول كده كمان اوي جدا اللي ان انه انها لا ما مش هو هي هم انا انت احنا انتو يعني طيب بعد قبل حتى لما لو اذا الا ولا كل بين زي فوق تحت عند ده'.split(' ').forEach(function (w) { NOT_NOUN[w] = 1; });
+  var AR_WORD = /[\u0621-\u064A\u064B-\u0652\u0670]+/g;
+  function normKey(w) {
+    return w.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ئ/g, 'ئ');
+  }
+  function splitPrefix(k) { // optional leading و
+    if (k.length > 2 && k.charAt(0) === 'و' && (NUM[k.slice(1)] !== undefined || /^(الاف|الفان|الفين|مائة|مئة)/.test(k.slice(1)))) return ['و', k.slice(1)];
+    return ['', k];
+  }
+  function isNumKey(k) { var r = splitPrefix(k)[1]; return NUM[r] !== undefined || r === 'الف' || r === 'مليون' || r === 'مليار' || r === 'مليونين' || r === 'ملايين' || r === 'صفر' || r === 'واحد'; }
+  function convertNumberWords(t) {
+    var parts = [], last = 0, m;
+    AR_WORD.lastIndex = 0;
+    while ((m = AR_WORD.exec(t)) !== null) {
+      if (m.index > last) parts.push({ sep: t.slice(last, m.index) });
+      parts.push({ w: m[0], k: normKey(m[0]) });
+      last = m.index + m[0].length;
+    }
+    if (last < t.length) parts.push({ sep: t.slice(last) });
+    var out = [], i, j;
+    function next(i) { // next word part reachable through plain spaces only
+      if (parts[i + 1] && parts[i + 1].sep !== undefined && /^[ \t]+$/.test(parts[i + 1].sep) && parts[i + 2] && parts[i + 2].w !== undefined) return i + 2;
+      return -1;
+    }
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (p.w === undefined) { out.push(p.sep); continue; }
+      var sp = splitPrefix(p.k), pre = sp[0], k = sp[1], pw = pre ? 'و' : '';
+      var n = next(i), nk = n >= 0 ? splitPrefix(parts[n].k) : null;
+      // two-word phrases
+      if (n >= 0) {
+        var pair = k + ' ' + nk[1];
+        if (!nk[0] && TEENS[pair]) { out.push(pw + TEENS[pair]); i = n; continue; }
+        if (!nk[0] && (nk[1] === 'الاف' || nk[1] === 'الاف') && THOUSANDS[k]) { out.push(pw + THOUSANDS[k] + ' تلاف'); i = n; continue; }
+        if (!nk[0] && (nk[1] === 'مائة' || nk[1] === 'مئة') && HUNDREDS[k]) { out.push(pw + HUNDREDS[k]); i = n; continue; }
+      }
+      if ((k === 'احد' || k === 'احدي') && n >= 0 && nk[0] && /^(عشرون|عشرين|ثلاثون|ثلاثين|تلاتين|اربعون|اربعين|خمسون|خمسين|ستون|ستين|سبعون|سبعين|ثمانون|ثمانين|تمانين|تسعون|تسعين)$/.test(nk[1])) { out.push(pw + 'واحد'); continue; }
+      var v = NUM[k];
+      if (v === undefined) { out.push(p.w); continue; }
+      if (typeof v === 'string') { out.push(pw + v); continue; }
+      // 3..10: short form when a counted noun follows directly
+      var useShort = false;
+      if (n >= 0 && !nk[0]) {
+        var nxt = nk[1];
+        useShort = nxt.length >= 2 && !(nxt.charAt(0) === 'و' && (isNumKey(nxt) || /^و(نص|ربع|الف|مليون|مليار|مية|ميتين)/.test(nxt) || NUM[nxt.slice(1)] !== undefined)) && !NOT_NOUN[nxt] && !/^(تلاف|مليارات|ملياريين|فاصلة|ربع|نص)$/.test(nxt) && !isNumKey(parts[n].k) && !/^(الف|مليون|مليار|ملايين|صفر|واحد|واحدة)$/.test(nxt);
+      }
+      out.push(pw + (useShort ? v[1] : v[0]));
+    }
+    return out.join('');
+  }
+
+  // ---- digits -> Egyptian colloquial number words (By svmovo) ----
   var ONES = ['صفر','واحد','اتنين','تلاتة','اربعة','خمسة','ستة','سبعة','تمانية','تسعة','عشرة','احداشر','اتناشر','تلتاشر','اربعتاشر','خمستاشر','ستاشر','سبعتاشر','تمنتاشر','تسعتاشر'];
   var TENS = ['','','عشرين','تلاتين','اربعين','خمسين','ستين','سبعين','تمانين','تسعين'];
   var HUND = ['','مية','ميتين','تلتمية','ربعمية','خمسمية','ستمية','سبعمية','تمنمية','تسعمية'];
@@ -17,12 +98,6 @@
     }
     return parts.join(' و');
   }
-  function scale(n, one, two, few, many) {
-    if (n === 1) return one;
-    if (n === 2) return two;
-    if (n >= 3 && n <= 10) return few ? THOU[n] + ' ' + few : below1000(n) + ' ' + many;
-    return below1000(n) + ' ' + many;
-  }
   function intToWords(n) {
     if (n === 0) return ONES[0];
     var parts = [];
@@ -37,8 +112,7 @@
   function numToWords(str) {
     var m = /^(\d+)(?:\.(\d+))?$/.exec(str);
     if (!m) return str;
-    var ip = m[1], fp = m[2];
-    var out;
+    var ip = m[1], fp = m[2], out;
     if ((ip.length > 1 && ip.charAt(0) === '0') || ip.length > 12) out = digitsWords(ip);
     else out = intToWords(parseInt(ip, 10));
     if (fp !== undefined) out += ' فاصلة ' + digitsWords(fp);
@@ -53,7 +127,7 @@
     if (mm === 45) return intToWords(hh % 12 + 1) + ' الا ربع';
     return intToWords(hh) + ' و' + intToWords(mm);
   }
-  function convertNumbers(t) {
+  function convertDigits(t) {
     t = t.replace(/[٠-٩۰-۹]/g, function (d) { return String(AR_DIGITS[d]); });
     t = t.replace(/(?<![A-Za-z\d.,:])(\d{1,2}):([0-5]\d)(?![\d:A-Za-z])/g, function (m, h, mi) { var w = timeWords(h, mi); return w === null ? m : w; });
     return t.replace(/(?<![A-Za-z\d])(\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)(?![A-Za-z])(\s*[%٪])?/g, function (m, num, pct) {
@@ -67,7 +141,8 @@
     var tags = [];
     t = t.replace(/\[[^\]\[\n]{1,40}\]/g, function (m) { tags.push(m); return 'ZQTAG' + (tags.length - 1) + 'ZQ'; });
 
-    t = convertNumbers(t);
+    t = convertDigits(t);
+    t = convertNumberWords(t);
     // 1) comma after an "آآآ" filler is removed (the filler stays)
     t = t.replace(/(آ+)[ \t]*[،,]/g, '$1');
     // 2) dashes / hyphens are removed
@@ -104,7 +179,6 @@
     t = t.replace(/ZQTAG(\d+)ZQ/g, function (m, i) { return tags[+i]; });
     return t.trim();
   }
-  fixText.numToWords = numToWords;
   root.fixText = fixText;
   if (typeof module !== 'undefined') module.exports = { fixText: fixText };
 })(typeof window !== 'undefined' ? window : globalThis);

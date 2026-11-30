@@ -32,11 +32,12 @@
       if (m.indexOf('.') >= 0) return '.';
       return ',';
     });
-    t = t.replace(/\u0001/g, ',');
     t = t.replace(/([.,?])(?=[^\s\d])/g, '$1 ');        // one space after a mark
     t = t.replace(/[ \t]{2,}/g, ' ');
     t = t.replace(/^[ \t]+|[ \t]+$/gm, '');
     t = t.replace(/^[.,?]+/gm, '').replace(/^[ \t]+/gm, '');
+    t = t.replace(/,/g, '\u060C'); // Arabic comma (1,000 style digits restored below)
+    t = t.replace(/\u0001/g, ',');
     t = t.replace(/\?/g, '\u061F'); // Arabic question mark
     t = t.replace(/ZQTAG(\d+)ZQ/g, function (m, i) { return tags[+i]; });
     return t.trim();

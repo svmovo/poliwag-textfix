@@ -55,7 +55,7 @@
   host.style.cssText = 'all:initial;display:block;position:fixed;top:8px;left:12px;right:12px;width:auto;height:auto;margin:0;padding:0;z-index:2147483000;pointer-events:none';
   var sh = host.attachShadow({ mode: 'open' });
   sh.innerHTML = '<style>' +
-    '*{box-sizing:border-box}.bar{pointer-events:auto;background:rgba(24,24,27,.86);backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2);border:1px solid #2A2A30;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);display:flex;flex-wrap:nowrap;align-items:center;gap:10px;padding:6px 14px;width:100%;max-height:56px;overflow:hidden;font:13px/1.3 "Segoe UI",Inter,system-ui,sans-serif;color:#E7E7EA}' +
+    '*{box-sizing:border-box}.bar{pointer-events:auto;background:rgba(24,24,27,.86);backdrop-filter:blur(10px) saturate(1.2);-webkit-backdrop-filter:blur(10px) saturate(1.2);border:1px solid #2A2A30;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);display:flex;flex-wrap:nowrap;align-items:center;gap:10px;padding:6px 14px;width:100%;max-height:70vh;font:13px/1.3 "Segoe UI",Inter,system-ui,sans-serif;color:#E7E7EA}' +
     '.bar>*{flex:none}.brand{display:flex;flex-direction:column;line-height:1.1}.brand b{font-size:12px}.brand span{font-size:10px;color:#A1A1AA}' +
     '.sep{width:1px;height:26px;background:#2A2A30}' +
     '.find{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:#151517;border:1px solid #3A3A42}.find label{font-size:11px;color:#A1A1AA}' +
@@ -63,7 +63,7 @@
     '.btn{height:34px;border-radius:9px;border:1px solid;padding:0 12px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit;color:#fff}.btn:hover:not(:disabled){filter:brightness(1.12)}.btn:disabled{opacity:.45;cursor:not-allowed}' +
     '.fix{background:#7A1C38;border-color:#9B2A4B}.green,.nxt{background:#15803D;border-color:#22A052}.keep{background:#EAB308;border-color:#FACC15;color:#18181B}.prv{background:#D4D4D8;border-color:#E4E4E7;color:#18181B}.pbtn{width:32px;height:32px;border-radius:50%;border:1px solid #9B2A4B;background:#7A1C38;color:#fff;cursor:pointer;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center}.pbtn:disabled{opacity:.45;cursor:not-allowed}.seg{font-weight:700;font-size:13px;color:#E7E7EA;white-space:nowrap;min-width:54px;text-align:center}' +
     '.min{background:#2A2A30;border:1px solid #3A3A42;color:#E7E7EA;border-radius:999px;height:24px;width:24px;cursor:pointer;font-size:11px;padding:0}' +
-    '.out{flex:1 1 auto!important;min-width:0;height:34px;line-height:32px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:#151517;border:1px solid #3A3A42;border-radius:8px;color:#E7E7EA;font-size:14px;padding:0 10px;direction:rtl;text-align:right;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif}' +
+    '.out{flex:1 1 auto!important;min-width:0;min-height:34px;height:auto;line-height:1.6;max-height:calc(70vh - 20px);overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#151517;border:1px solid #3A3A42;border-radius:8px;color:#E7E7EA;font-size:14px;padding:3px 10px;direction:rtl;text-align:right;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif}' +
     '.out.empty{color:#71717A;font-style:italic}.note{font-size:11px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}.ok{color:#6EE7A0}.err{color:#FCA5A5}.muted{color:#A1A1AA}' +
     '.mini{pointer-events:auto;position:absolute;top:0;right:0;background:#18181B;border:1px solid #3A3A42;color:#E7E7EA;border-radius:999px;height:28px;padding:0 12px;font:600 12px "Segoe UI",system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}.hidden{display:none!important}' +
     '</style>' +
@@ -71,11 +71,12 @@
     '<div class="bar" id="bar">' +
       '<div class="brand"><b>Poliwag</b><span>Text Fix · By svmovo</span></div><div class="sep"></div>' +
       '<span class="find"><label for="n">N°</label><input id="n" inputmode="numeric" autocomplete="off" aria-label="رقم السيجمنت"></span>' +
-      '<button class="btn fix" id="fix">بحث</button><button class="btn prv" id="prv">السابق</button><button class="btn nxt" id="nxt">التالي</button>' +
+      '<button class="btn fix" id="fix">بحث</button>' +
       '<span class="seg" id="seg" dir="rtl"></span>' +
+      '<button class="btn nxt" id="nxt">التالي</button><button class="btn green" id="rep" disabled>استبدال</button>' +
       '<div class="out empty" id="out" dir="rtl" title="">اكتب رقم السيجمنت ودوس بحث</div>' +
       '<span class="note muted" id="note"></span>' +
-      '<button class="btn green" id="rep" disabled>استبدال</button>' +
+      '<button class="btn prv" id="prv">السابق</button>' +
       '<button class="min" id="hide" title="تصغير">▾</button>' +
     '</div>';
   var $ = function (id) { return sh.getElementById(id); };
@@ -88,7 +89,7 @@
   });
   var lastN = null;
   function note(msg, cls) { var e = $('note'); e.textContent = msg || ''; e.className = 'note ' + (cls || 'muted'); }
-  function show(txt) { var o = $('out'); o.textContent = txt.replace(/\s*\n\s*/g, ' '); o.title = txt; o.classList.toggle('empty', !txt); }
+  function show(txt) { var o = $('out'); o.textContent = txt; o.title = txt; o.classList.toggle('empty', !txt); }
 
   function doFix() {
     cur = null; $('rep').disabled = true;

@@ -205,8 +205,41 @@
     return !!(t.closest && t.closest('[contenteditable=""],[contenteditable="true"]'));
   }
   function codeOf(e) { return (e.code || '').replace(/^Numpad(\d)$/, 'Digit$1'); }
+  function inBar(e) {
+    try { var p = e.composedPath ? e.composedPath() : []; for (var i = 0; i < p.length; i++) if (p[i] && p[i].id === 'pw-textfix-panel') return true; } catch (x) {}
+    return false;
+  }
+  function isDigitKey(e) { return /^(Digit|Numpad)\d$/.test(e.code || ''); }
+  function anyPlayingNow() {
+    var ms = allMedia();
+    if (ms.some(function (m) { return !m.paused && !m.ended; })) return true;
+    return segRows().some(function (r) { var b = rowBtn(r); return b && btnPlaying(b); });
+  }
+  // Any digit other than 1/2/4: pause if something plays, otherwise resume.
+  function pauseResume() {
+    var ms = allMedia();
+    if (anyPlayingNow()) {
+      ms.forEach(function (m) { if (!m.paused) m.pause(); });
+      segRows().forEach(function (r) { var b = rowBtn(r); if (b && btnPlaying(b)) b.click(); });
+      toast('⏸');
+      return true;
+    }
+    return toggleAll0();
+  }
   function onKey(e) {
-    if (!cfg.on || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (!cfg.on) return;
+    if (isDigitKey(e) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !inBar(e)) {
+      // digits never type on the annotate page; they only control the audio
+      e.preventDefault(); e.stopPropagation();
+      if (e.repeat) return;
+      var dc = codeOf(e);
+      if (cfg.all.indexOf(dc) >= 0) { toggleAll(); return; }
+      var dk = cfg.keys.indexOf(dc);
+      if (dk >= 0) { toggleChannel(dk); return; }
+      pauseResume();
+      return;
+    }
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     var c = codeOf(e);
     if (!c) return;
     if (cfg.all.indexOf(c) >= 0) {
@@ -218,10 +251,18 @@
     if (k < 0 || typing(e)) return;
     if (toggleChannel(k)) { e.preventDefault(); e.stopPropagation(); }
   }
+  // belt and braces: keypress / beforeinput must not insert a digit either
+  function blockInsert(e) {
+    if (!cfg.on || inBar(e)) return;
+    if (e.type === 'keypress' ? /^[0-9]$/.test(e.key || '') && !e.ctrlKey && !e.metaKey && !e.altKey
+        : (e.inputType === 'insertText' && /^[0-9\u0660-\u0669]$/.test(e.data || ''))) { e.preventDefault(); e.stopPropagation(); }
+  }
+  window.addEventListener('keypress', blockInsert, true);
+  window.addEventListener('beforeinput', blockInsert, true);
   window.addEventListener('keydown', onKey, true);
   document.addEventListener('pwkeys-config', function (ev) {
     try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; } } catch (e) {}
   });
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));
-  window.__pwKeys = { cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, allMedia: allMedia, typing: typing };
+  window.__pwKeys = { cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, allMedia: allMedia, typing: typing };
 })();

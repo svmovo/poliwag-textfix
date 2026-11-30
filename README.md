@@ -32,3 +32,6 @@ Ready-to-install zips are on the Releases page: https://github.com/svmovo/poliwa
 
 ## v1.6
 The panel works as a flow: type a segment number and press Search (or Enter), the segment text appears already corrected. Press Replace to write it, then Next to load the following segment, corrected the same way. Playback keys are fixed per channel: 1 = channel 0, 2 = channel 1, 3 = channel 2, 4 = play/pause all (all changeable in the popup). By svmovo.
+
+## v1.8.0
+Number keys never type on the annotate page. 1/2/4 keep their play/mute jobs; any other digit (row or numpad) pauses or resumes the audio. The N° box in the bar still accepts digits. By svmovo

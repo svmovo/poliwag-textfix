@@ -1,5 +1,7 @@
 (function (root) {
   var MARKS = '[\\u064B-\\u0652\\u0670]*'; // Arabic diacritics
+  // Hamza switch (one line): 'keep' leaves hamza letters (أ إ ؤ ئ ء) as written; 'strip' turns them into plain letters.
+  var HAMZA_MODE = 'keep';
 
   // ---- number words: formal Arabic -> Egyptian colloquial spelling (By svmovo). Digits are never touched.
   var NUM = {
@@ -155,7 +157,12 @@
     });
     // 5) feminine kasra at the end of a word becomes ya (انتِ -> انتي)
     t = t.replace(/([\u0621-\u064A])[\u064E\u064F\u0651\u0652]*\u0650[\u064E\u064F\u0651\u0652]*(?![\u0621-\u064A\u064B-\u0652])/g, '$1ي');
-    // any remaining kasra inside words is left alone
+    // 5b) remove tashkeel (fatha, damma, kasra, tanwin, shadda, sukun, dagger alif, small marks) and tatweel
+    t = t.replace(/[\u064B-\u0652\u0653-\u065F\u0670\u0640]/g, '');
+    // 5c) hamza: letters are kept unless HAMZA_MODE is 'strip' (the filler آ is never touched)
+    if (((opts && opts.hamza) || HAMZA_MODE) === 'strip') {
+      t = t.replace(/[أإٱ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '');
+    }
 
     // 6) punctuation: only period, comma and question mark are allowed
     t = t.replace(/[،]/g, ',').replace(/[؟]/g, '?').replace(/[؛;:]/g, ',').replace(/[!\u203C\u2049]/g, '.');

@@ -50,9 +50,9 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
 
 // ---- keyboard shortcuts per channel
 (async function () {
-  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', '', ''], stopOthers: true, keysAll: ['Digit4', ''] };
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''] };
   var s = await chrome.storage.local.get(DEF);
-  if (s.keysMap.join() === 'Digit1,Digit2,Digit3,Digit4') s.keysMap = DEF.keysMap.slice();
+  if (/^Digit1,Digit2,(Digit3,Digit4|,)$/.test(s.keysMap.join())) s.keysMap = DEF.keysMap.slice();
   var box = document.getElementById('keyrows');
   function label(c) { return c ? c.replace(/^Digit/, '').replace(/^Key/, '').replace(/^Numpad/, 'Num ') : '—'; }
   function save() { chrome.storage.local.set({ keysMap: s.keysMap, keysAll: s.keysAll }); }

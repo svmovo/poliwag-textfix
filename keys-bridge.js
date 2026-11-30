@@ -2,10 +2,10 @@
 (function () {
   if (window.__pwKeysBridge) return;
   window.__pwKeysBridge = true;
-  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''] };
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', '', ''], stopOthers: true, keysAll: ['Digit4', ''] };
   function push() {
     chrome.storage.local.get(DEF, function (r) {
-      document.dispatchEvent(new CustomEvent('pwkeys-config', { detail: JSON.stringify({ on: r.keysOn, keys: (/^Digit1,Digit2,(Digit3,Digit4|,)$/.test(r.keysMap.join()) ? DEF.keysMap : r.keysMap), stopOthers: r.stopOthers, all: r.keysAll }) }));
+      document.dispatchEvent(new CustomEvent('pwkeys-config', { detail: JSON.stringify({ on: r.keysOn, keys: (/^Digit1,Digit2,(Digit3,Digit4|Digit3,|,)$/.test(r.keysMap.join()) ? DEF.keysMap : r.keysMap), stopOthers: r.stopOthers, all: r.keysAll }) }));
     });
   }
   push();

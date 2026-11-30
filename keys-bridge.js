@@ -1,0 +1,14 @@
+// By svmovo - bridge: sends the saved key settings into the page.
+(function () {
+  if (window.__pwKeysBridge) return;
+  window.__pwKeysBridge = true;
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', '', ''], stopOthers: true, keysAll: ['Digit4', ''] };
+  function push() {
+    chrome.storage.local.get(DEF, function (r) {
+      document.dispatchEvent(new CustomEvent('pwkeys-config', { detail: JSON.stringify({ on: r.keysOn, keys: (r.keysMap.join() === 'Digit1,Digit2,Digit3,Digit4' ? DEF.keysMap : r.keysMap), stopOthers: r.stopOthers, all: r.keysAll }) }));
+    });
+  }
+  push();
+  document.addEventListener('pwkeys-ready', push);
+  chrome.storage.onChanged.addListener(push);
+})();

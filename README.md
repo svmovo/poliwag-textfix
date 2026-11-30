@@ -41,3 +41,6 @@ Repeated dots (..., ....) become one dot. Tashkeel (fatha, damma, kasra, tanwin,
 
 ## v1.10.0
 A pronoun ending written separately is joined to the word before it: هقول لك becomes هقولك, هاقول لك becomes هقولك, قال لي becomes قالي, جاب لنا becomes جابلنا (pattern only, no word list). Not joined after function words, definite nouns (ال), words ending in ة, number words, or when the next word is not a pronoun (ده ل محمد stays). By svmovo
+
+## v1.11.0
+Teens written as words (ثمانية عشر، تسعة عشر، all 11 to 19, also with و before and colloquial spellings) become the colloquial form (تمنتاشر، تسعتاشر). Odd spaces (non-breaking, invisible marks) are treated as normal spaces, which also fixes missed joins like جايب لي. بالنسبة لي becomes بالنسبالي. By svmovo

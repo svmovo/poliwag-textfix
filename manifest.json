@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Poliwag Text Fix v1.7.2",
+  "name": "Poliwag Text Fix v1.7.3",
   "short_name": "Text Fix",
-  "version": "1.7.2",
-  "version_name": "V1.7.2 by svmovo",
+  "version": "1.7.3",
+  "version_name": "V1.7.3 by svmovo",
   "description": "Paste text and get it corrected instantly, or let it fix the Poliwag text box live. By svmovo.",
   "author": "svmovo",
   "permissions": [

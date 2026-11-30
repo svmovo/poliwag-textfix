@@ -61,10 +61,10 @@
     '.find{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;background:#151517;border:1px solid #3A3A42}.find label{font-size:11px;color:#A1A1AA}' +
     '.find input{width:48px;height:24px;border:0;background:transparent;color:#fff;font:700 13px Consolas,monospace;text-align:center;outline:none}' +
     '.btn{height:34px;border-radius:9px;border:1px solid;padding:0 12px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit;color:#fff}.btn:hover:not(:disabled){filter:brightness(1.12)}.btn:disabled{opacity:.45;cursor:not-allowed}' +
-    '.fix{background:#7A1C38;border-color:#9B2A4B}.green,.nxt{background:#15803D;border-color:#22A052}.keep{background:#EAB308;border-color:#FACC15;color:#18181B}.undo{background:#6B4226;border-color:#8A5A37}.prv{background:#D4D4D8;border-color:#E4E4E7;color:#18181B}.pbtn{width:32px;height:32px;border-radius:50%;border:1px solid #9B2A4B;background:#7A1C38;color:#fff;cursor:pointer;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center}.pbtn:disabled{opacity:.45;cursor:not-allowed}.seg{font-weight:700;font-size:13px;color:#E7E7EA;white-space:nowrap;min-width:54px;text-align:center}' +
+    '.fix{background:#7A1C38;border-color:#9B2A4B}.green,.nxt{background:#15803D;border-color:#22A052}.keep{background:#EAB308;border-color:#FACC15;color:#18181B}.all{background:#7A1C38;border-color:#9B2A4B}.undo{background:#6B4226;border-color:#8A5A37}.prv{background:#D4D4D8;border-color:#E4E4E7;color:#18181B}.pbtn{width:32px;height:32px;border-radius:50%;border:1px solid #9B2A4B;background:#7A1C38;color:#fff;cursor:pointer;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center}.pbtn:disabled{opacity:.45;cursor:not-allowed}.seg{font-weight:700;font-size:13px;color:#E7E7EA;white-space:nowrap;min-width:54px;text-align:center}' +
     '.min{background:#2A2A30;border:1px solid #3A3A42;color:#E7E7EA;border-radius:999px;height:24px;width:24px;cursor:pointer;font-size:11px;padding:0}' +
     '.out{flex:1 1 auto!important;min-width:0;min-height:34px;height:auto;line-height:1.6;max-height:calc(70vh - 20px);overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#151517;border:1px solid #3A3A42;border-radius:8px;color:#E7E7EA;font-size:14px;padding:3px 10px;direction:rtl;text-align:right;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif}' +
-    '.out.empty{color:#71717A;font-style:italic}.note{font-size:11px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}.ok{color:#6EE7A0}.err{color:#FCA5A5}.muted{color:#A1A1AA}' +
+    '.out.empty{color:#71717A;font-style:italic}.note{font-size:11px;font-weight:700;white-space:normal;max-width:230px;line-height:1.3}.ok{color:#6EE7A0}.err{color:#FCA5A5}.muted{color:#A1A1AA}' +
     '.mini{pointer-events:auto;position:absolute;top:0;right:0;background:#18181B;border:1px solid #3A3A42;color:#E7E7EA;border-radius:999px;height:28px;padding:0 12px;font:600 12px "Segoe UI",system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3)}.hidden{display:none!important}' +
     '</style>' +
     '<button class="mini hidden" id="mini">Text Fix ▴</button>' +
@@ -73,7 +73,7 @@
       '<span class="find"><label for="n">N°</label><input id="n" inputmode="numeric" autocomplete="off" aria-label="رقم السيجمنت"></span>' +
       '<button class="btn fix" id="fix">بحث</button>' +
       '<span class="seg" id="seg" dir="rtl"></span>' +
-      '<button class="btn nxt" id="nxt">التالي</button><button class="btn green" id="rep" disabled>استبدال</button><button class="btn undo" id="undo" disabled>رجوع</button>' +
+      '<button class="btn nxt" id="nxt">التالي</button><button class="btn green" id="rep" disabled>استبدال</button><button class="btn undo" id="undo" disabled>رجوع</button><button class="btn all" id="all" title="يصلّح ويستبدل كل السيجمنتات في الصفحة">تصليح الكل</button>' +
       '<div class="out empty" id="out" dir="rtl" title="">اكتب رقم السيجمنت ودوس بحث</div>' +
       '<span class="note muted" id="note"></span>' +
       '<button class="btn prv" id="prv">السابق</button>' +
@@ -88,8 +88,8 @@
     toastT = setTimeout(function () { e.textContent = toastPrev.t; e.className = toastPrev.c; toastT = null; }, 1500);
   });
   var lastN = null;
-  var hist = []; // undo stack: { n, before }
-  function syncUndo() { $('undo').disabled = !hist.length; $('undo').title = hist.length ? 'يرجّع آخر استبدال (#' + hist[hist.length - 1].n + ')' : ''; }
+  var hist = []; // undo stack: each item is a batch [{ n, ta, before }]
+  function syncUndo() { $('undo').disabled = !hist.length; $('undo').title = hist.length ? (hist[hist.length - 1].length > 1 ? 'يرجّع آخر تصليح لـ ' + hist[hist.length - 1].length + ' سيجمنت' : 'يرجّع آخر استبدال (#' + hist[hist.length - 1][0].n + ')') : ''; }
   function note(msg, cls) { var e = $('note'); e.textContent = msg || ''; e.className = 'note ' + (cls || 'muted'); }
   function show(txt) { var o = $('out'); o.textContent = txt; o.title = txt; o.classList.toggle('empty', !txt); }
 
@@ -118,7 +118,7 @@
     var latest = fixText(ta.value);
     var before = ta.value;
     if (!write(ta, latest)) { note('الصفحة ما قبلتش الكتابة', 'err'); return; }
-    if (before !== latest) { hist.push({ n: cur.n, before: before }); if (hist.length > 200) hist.shift(); syncUndo(); }
+    if (before !== latest) { hist.push([{ n: cur.n, ta: ta, before: before }]); if (hist.length > 200) hist.shift(); syncUndo(); }
     show(latest);
     var n = cur.n; $('rep').disabled = true;
     note('✓ #' + n + ' اتبدّل', 'ok');
@@ -139,18 +139,61 @@
   }
   function doUndo() {
     if (!hist.length) { note('مفيش حاجة أرجّعها', 'err'); return; }
-    var h = hist[hist.length - 1];
-    var ta = segTextarea(h.n);
-    if (!ta) { note('السيجمنت ' + h.n + ' مش موجود', 'err'); return; }
-    if (!write(ta, h.before)) { note('الصفحة ما قبلتش الكتابة', 'err'); return; }
+    var batch = hist[hist.length - 1], bad = 0, last = null;
+    batch.forEach(function (e) {
+      var ta = e.ta && e.ta.isConnected ? e.ta : segTextarea(e.n);
+      if (!ta || !write(ta, e.before)) { bad++; return; }
+      last = { n: e.n, ta: ta, before: e.before };
+    });
     hist.pop(); syncUndo();
+    if (batch.length > 1) {
+      cur = null; $('rep').disabled = true;
+      note(bad ? '↩ رجّعت ' + (batch.length - bad) + ' وفيه ' + bad + ' مش موجود' : '↩ رجّعت ' + batch.length + ' سيجمنت للأصلي', bad ? 'err' : 'ok');
+      return;
+    }
+    if (!last) { note('السيجمنت ' + batch[0].n + ' مش موجود', 'err'); return; }
     allDocs().forEach(function (d) { var o = d.querySelectorAll('[data-pwtf-current]'); for (var k = 0; k < o.length; k++) o[k].removeAttribute('data-pwtf-current'); });
-    var rw = findRow(h.n); if (rw) { rw.setAttribute('data-pwtf-current', '1'); try { rw.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
-    lastN = h.n; $('n').value = h.n; $('seg').textContent = 'سيجمنت #' + h.n;
-    cur = { n: h.n, ta: ta, fixed: fixText(h.before), orig: h.before };
-    show(h.before || '(فاضي)'); $('rep').disabled = !h.before.trim();
-    note('↩ #' + h.n + ' رجع للأصلي' + (hist.length ? ' (' + hist.length + ' كمان)' : ''), 'ok');
+    var rw = findRow(last.n); if (rw) { rw.setAttribute('data-pwtf-current', '1'); try { rw.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    lastN = last.n; $('n').value = last.n; $('seg').textContent = 'سيجمنت #' + last.n;
+    cur = { n: last.n, ta: last.ta, fixed: fixText(last.before), orig: last.before };
+    show(last.before || '(فاضي)'); $('rep').disabled = !last.before.trim();
+    note('↩ #' + last.n + ' رجع للأصلي' + (hist.length ? ' (' + hist.length + ' كمان)' : ''), 'ok');
   }
+  function allSegs() {
+    var out = [], seen = [];
+    allDocs().forEach(function (d) {
+      var rows = d.querySelectorAll('tr.pw-seg, [data-seg-row]');
+      if (rows.length) {
+        [].forEach.call(rows, function (r) {
+          var ta = r.querySelector('textarea[data-field="text"]') || r.querySelector('textarea.pw-seg-text') || r.querySelector('textarea');
+          var ix = r.querySelector('.pw-seg-play-idx');
+          var n = ix ? ix.textContent.trim() : (r.getAttribute('data-idx') || '');
+          if (ta && seen.indexOf(ta) < 0) { seen.push(ta); out.push({ n: n, ta: ta }); }
+        });
+      } else {
+        [].forEach.call(d.querySelectorAll('textarea[aria-label^="Segment "][aria-label$=" text"]'), function (ta) {
+          var m = /Segment (\d+) text/.exec(ta.getAttribute('aria-label')); if (seen.indexOf(ta) < 0) { seen.push(ta); out.push({ n: m ? m[1] : '', ta: ta }); }
+        });
+      }
+    });
+    return out;
+  }
+  function doAll() {
+    var segs = allSegs();
+    if (!segs.length) { note('مش لاقي سيجمنتات في الصفحة', 'err'); return; }
+    var batch = [], same = 0, bad = 0;
+    segs.forEach(function (sg) {
+      var before = sg.ta.value;
+      if (!before.trim()) return;
+      var fixed = fixText(before);
+      if (fixed === before) { same++; return; }
+      if (write(sg.ta, fixed)) batch.push({ n: sg.n, ta: sg.ta, before: before }); else bad++;
+    });
+    if (batch.length) { hist.push(batch); if (hist.length > 200) hist.shift(); syncUndo(); }
+    cur = null; $('rep').disabled = true;
+    note('✓ اتبدّل ' + batch.length + ' سيجمنت' + (same ? ' (' + same + ' سليم)' : '') + (bad ? ' (' + bad + ' فشل)' : ''), bad ? 'err' : 'ok');
+  }
+  $('all').onclick = doAll;
   $('undo').onclick = doUndo;
   $('prv').onclick = doPrev;
   $('fix').onclick = doFix;
@@ -176,5 +219,5 @@
     chrome.storage.local.get({ panelOn: true }, function (r) { on = r.panelOn !== false; mount(); });
     chrome.storage.onChanged.addListener(function (c) { if (c.panelOn) { on = c.panelOn.newValue !== false; mount(); } });
   } catch (e) { mount(); }
-  window.__pwPanel = { doUndo: doUndo, doPrev: doPrev, doFix: doFix, doReplace: doReplace, doNext: doNext };
+  window.__pwPanel = { doAll: doAll, doUndo: doUndo, doPrev: doPrev, doFix: doFix, doReplace: doReplace, doNext: doNext };
 })();

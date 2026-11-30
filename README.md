@@ -1,1 +1,34 @@
-# Poliwag Text Fix - By svmovo
+# Poliwag Text Fix
+
+By svmovo
+
+Chrome extension. Paste text in the popup, the corrected text appears instantly and is copied automatically, so you can paste it straight back into Poliwag.
+
+## Rules applied
+- Comma after an "آآآ" filler is removed (the filler stays).
+- Dashes (-) are removed.
+- بالضبط becomes بالظبط.
+- والَّا becomes ولا.
+- Feminine kasra at the end of a word becomes ياء: انتِ becomes انتي, كنتِ becomes كنتي, شربتِ becomes شربتي.
+- Only period, comma and question mark are kept. ! : ; quotes, brackets and other symbols are removed (! becomes a period, : and ; become a comma).
+- Repeated marks become one. A period never follows a question mark.
+- The question mark is always the Arabic ؟. The comma stays ,
+
+## Install
+1. Download the latest zip from the Releases page (it includes the icon files, which are not in the source view here) and unzip it.
+2. Open chrome://extensions and turn on Developer mode.
+3. Load unpacked and choose the folder that contains manifest.json.
+
+No data leaves your browser. No permissions except clipboard write.
+
+## v1.4
+Added a key (default 4; a second key such as F1 can be chosen in the popup, but Chrome may keep F1 for its own help page) that plays or pauses all channels together. Configurable in the popup like the channel keys. By svmovo.
+
+## v1.5
+A panel at the top of the Poliwag page: type the segment number, press Fix (or Enter) to see the corrected text, then press Replace to write it into the segment. Only the fixed rules are applied, no AI. The panel can be collapsed or hidden from the popup. By svmovo.
+
+## Downloads
+Ready-to-install zips are on the Releases page: https://github.com/svmovo/poliwag-textfix/releases
+
+## v1.6
+The panel works as a flow: type a segment number and press Search (or Enter), the segment text appears already corrected. Press Replace to write it, then Next to load the following segment, corrected the same way. Playback keys are fixed per channel: 1 = channel 0, 2 = channel 1, 3 = channel 2, 4 = play/pause all (all changeable in the popup). By svmovo.

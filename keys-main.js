@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''] };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', '', ''], stopOthers: true, all: ['Digit4', ''] };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -97,7 +97,48 @@
   function toast(msg) {
     try { (window.top.document || document).dispatchEvent(new CustomEvent('pwkeys-toast', { detail: String(msg) })); } catch (e) { try { document.dispatchEvent(new CustomEvent('pwkeys-toast', { detail: String(msg) })); } catch (e2) {} }
   }
+  // ---- mute: Maven's own per-channel mute button when found, otherwise the media element
+  var MUTE_RE = /mute|silen|كتم|صامت/i;
+  function muteBtn(ch) {
+    var scopes = [], ls = lanes();
+    if (ls[ch]) { var n = ls[ch]; for (var u = 0; u < 4 && n; u++, n = n.parentElement) scopes.push(n); }
+    var rws = segRows();
+    var pr = rws.length ? pickRow(rws, ch, curRowK()) : null;
+    if (pr) scopes.push(pr);
+    for (var i = 0; i < scopes.length; i++) {
+      var bs = scopes[i].querySelectorAll('button, [role="button"], [role="switch"], input[type="checkbox"]');
+      for (var j = 0; j < bs.length; j++) {
+        var b = bs[j];
+        if (b.closest('#poliwag-assistance-bar') || b.closest('pw-textfix-panel')) continue;
+        var lab = (b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.getAttribute('data-action') || '') + ' ' + (typeof b.className === 'string' ? b.className : '');
+        if (MUTE_RE.test(lab)) return b;
+      }
+    }
+    return null;
+  }
+  function btnMuted(b) {
+    if (b.type === 'checkbox') return b.checked;
+    var a = b.getAttribute('aria-pressed') || b.getAttribute('aria-checked');
+    if (a === 'true') return true; if (a === 'false') return false;
+    var lab = (b.getAttribute('aria-label') || '') + ' ' + (b.title || '');
+    if (/unmute|إلغاء/i.test(lab)) return true;
+    return /(^|[\s_-])(muted|is-muted|active|on)([\s_-]|$)/i.test(typeof b.className === 'string' ? b.className : '');
+  }
+  function setMute(ch, want) {
+    var done = false, b = muteBtn(ch);
+    if (b) { if (btnMuted(b) !== want) b.click(); done = true; }
+    var ms = allMedia();
+    if (ms.length >= 2 && ms[ch]) { ms[ch].muted = want; done = true; }
+    return done;
+  }
   function toggleChannel(k) {
+    if (k > 1) { toast('فيه قناتين بس'); return false; }
+    var a = setMute(1 - k, true), b = setMute(k, false);
+    var prev = cfg.stopOthers;
+    if (a) cfg.stopOthers = false;
+    try { return toggleChannel0(k); } finally { cfg.stopOthers = prev; }
+  }
+  function toggleChannel0(k) {
     var ms = allMedia();
     var target = null;
     var rws = ms.length >= 2 ? [] : segRows();
@@ -128,7 +169,8 @@
     } else { target.pause(); toast('قناة ' + k + ' ⏸'); }
     return true;
   }
-  function toggleAll() {
+  function toggleAll() { setMute(0, false); setMute(1, false); return toggleAll0(); }
+  function toggleAll0() {
     var ms = allMedia();
     var rws0 = ms.length >= 2 ? [] : segRows();
     if (rowsHaveChannels(rws0)) {
@@ -137,14 +179,15 @@
       chans.sort();
       var picks = chans.map(function (c) { return pickRow(rws0, c, cur0); }).filter(Boolean).map(rowBtn);
       var playing = rws0.map(rowBtn).filter(function (b) { return b && btnPlaying(b); });
-      if (playing.length) { playing.forEach(function (b) { b.click(); }); toast('الكل ⏸'); }
+      if (playing.length >= picks.length && playing.length) { playing.forEach(function (b) { b.click(); }); toast('الكل ⏸'); }
+      else if (playing.length) { picks.forEach(function (b) { if (!btnPlaying(b)) b.click(); }); toast('الكل ▶'); }
       else { picks.forEach(function (b) { b.click(); }); toast('الكل ▶ (' + picks.length + ')'); }
       return picks.length > 0;
     }
     if (ms.length) {
-      var anyPlaying = ms.some(function (m) { return !m.paused; });
+      var anyPlaying = ms.every(function (m) { return !m.paused; });
       if (anyPlaying) { ms.forEach(function (m) { if (!m.paused) m.pause(); }); toast('الكل ⏸'); }
-      else { ms.forEach(function (m) { var p = m.play(); if (p && p.catch) p.catch(function () {}); }); toast('الكل ▶'); }
+      else { ms.forEach(function (m) { if (!m.paused) return; var p = m.play(); if (p && p.catch) p.catch(function () {}); }); toast('الكل ▶'); }
       return true;
     }
     var ls = lanes(), n = 0;

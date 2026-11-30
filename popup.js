@@ -61,9 +61,9 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
 
 // ---- keyboard shortcuts per channel
 (async function () {
-  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''] };
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', '', ''], stopOthers: true, keysAll: ['Digit4', ''] };
   var s = await chrome.storage.local.get(DEF);
-  if (/^Digit1,Digit2,(Digit3,Digit4|,)$/.test(s.keysMap.join())) s.keysMap = DEF.keysMap.slice();
+  if (/^Digit1,Digit2,(Digit3,Digit4|Digit3,|,)$/.test(s.keysMap.join())) s.keysMap = DEF.keysMap.slice();
   var box = document.getElementById('keyrows');
   function label(c) { return c ? c.replace(/^Digit/, '').replace(/^Key/, '').replace(/^Numpad/, 'Num ') : '—'; }
   function save() { chrome.storage.local.set({ keysMap: s.keysMap, keysAll: s.keysAll }); }
@@ -71,9 +71,9 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
   function put(i, c) { if (i >= 4) s.keysAll[i - 4] = c; else s.keysMap[i] = c; }
   function draw() {
     box.innerHTML = '';
-    for (var i = 0; i < 6; i++) (function (i) {
+    [0, 1, 4].forEach(function (i) {
       var row = document.createElement('div'); row.className = 'krow';
-      var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (' + (i - 3) + ')' : 'قناة ' + i;
+      var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (تشغيل القناتين)' : 'قناة ' + i;
       var b = document.createElement('button'); b.className = 'sec kbtn'; b.textContent = label(get(i));
       b.onclick = function () {
         b.textContent = 'اضغط زر…'; b.focus();
@@ -93,7 +93,7 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
       var x = document.createElement('button'); x.className = 'sec'; x.textContent = '✕'; x.title = 'مسح';
       x.onclick = function () { put(i, ''); save(); draw(); };
       row.append(name, b, x); box.appendChild(row);
-    })(i);
+    });
   }
   var on = document.getElementById('keyson'), so = document.getElementById('stopothers');
   on.checked = s.keysOn; so.checked = s.stopOthers;

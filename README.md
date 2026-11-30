@@ -35,3 +35,6 @@ The panel works as a flow: type a segment number and press Search (or Enter), th
 
 ## v1.8.0
 Number keys never type on the annotate page. 1/2/4 keep their play/mute jobs; any other digit (row or numpad) pauses or resumes the audio. The N° box in the bar still accepts digits. By svmovo
+
+## v1.9.0
+Repeated dots (..., ....) become one dot. Tashkeel (fatha, damma, kasra, tanwin, shadda, sukun, dagger alif) and tatweel are removed. Hamza letters stay as written; set HAMZA_MODE to strip in fix.js to turn them into plain letters. By svmovo

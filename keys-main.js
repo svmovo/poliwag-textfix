@@ -226,6 +226,40 @@
     }
     return toggleAll0();
   }
+  // ---- hold a digit key: speed 2 while held, back to 1 on release; quick press = normal action (By svmovo)
+  var HOLD_MS = 350, FAST_RATE = 2, holds = {}, fastTimer = null;
+  function keyAction(dc) {
+    if (cfg.all.indexOf(dc) >= 0) { toggleAll(); return; }
+    var dk = cfg.keys.indexOf(dc);
+    if (dk >= 0) { toggleChannel(dk); return; }
+    pauseResume();
+  }
+  function setRate(r) { allMedia().forEach(function (m) { try { m.playbackRate = r; } catch (x) {} }); }
+  function startFast(dc) {
+    var h = holds[dc]; if (!h) return;
+    h.fast = true;
+    if (!anyPlayingNow()) keyAction(dc);       // held while paused: start playing first
+    setRate(FAST_RATE);
+    if (fastTimer) clearInterval(fastTimer);
+    fastTimer = setInterval(function () { setRate(FAST_RATE); }, 150);  // keep it at 2x if the page resets the rate
+    toast('x' + FAST_RATE);
+  }
+  function endHold(dc, quick) {
+    var h = holds[dc]; if (!h) return;
+    clearTimeout(h.t); delete holds[dc];
+    if (h.fast) {
+      var any = false; for (var k in holds) if (holds[k].fast) any = true;
+      if (!any) { if (fastTimer) { clearInterval(fastTimer); fastTimer = null; } setRate(1); toast('x1'); }
+    } else if (quick) keyAction(dc);
+  }
+  function onKeyUp(e) {
+    if (!cfg.on || !isDigitKey(e)) return;
+    var dc = codeOf(e);
+    if (!holds[dc]) return;
+    e.preventDefault(); e.stopPropagation();
+    endHold(dc, true);
+  }
+  window.addEventListener('blur', function () { Object.keys(holds).forEach(function (c) { endHold(c, false); }); });
   function onKey(e) {
     if (!cfg.on) return;
     if (isDigitKey(e) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !inBar(e)) {
@@ -233,10 +267,9 @@
       e.preventDefault(); e.stopPropagation();
       if (e.repeat) return;
       var dc = codeOf(e);
-      if (cfg.all.indexOf(dc) >= 0) { toggleAll(); return; }
-      var dk = cfg.keys.indexOf(dc);
-      if (dk >= 0) { toggleChannel(dk); return; }
-      pauseResume();
+      if (holds[dc]) return;
+      // quick press runs the key's normal action on release; holding (HOLD_MS) plays at double speed until release
+      holds[dc] = { fast: false, t: setTimeout(function () { startFast(dc); }, HOLD_MS) };
       return;
     }
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -260,9 +293,10 @@
   window.addEventListener('keypress', blockInsert, true);
   window.addEventListener('beforeinput', blockInsert, true);
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('pwkeys-config', function (ev) {
     try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; } } catch (e) {}
   });
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));
-  window.__pwKeys = { cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, allMedia: allMedia, typing: typing };
+  window.__pwKeys = { cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
 })();

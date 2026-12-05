@@ -48,3 +48,6 @@ Also in v1.11.0: ما + verb + ش is joined as م (ما عملتش -> معملت
 
 ## v1.12.0
 Hold a number key (about 0.35 s or more): the audio plays at double speed while the key is held, and goes back to normal speed when released. A quick press does what the key did before (1/2/4 channel keys, other digits pause or resume). By svmovo
+
+## v1.13.0
+A feminine word ending in ة followed by a separate له or لها joins into one word: رايحة لها becomes رايحالها, رايحة له becomes رايحاله (the ة turns into ا and the pronoun keeps its ل). Definite nouns and common nouns stay as they are (الشنطة لها، الحاجة لها، شنطة لها). By svmovo

@@ -51,3 +51,6 @@ Hold a number key (about 0.35 s or more): the audio plays at double speed while 
 
 ## v1.13.0
 A feminine word ending in ة followed by a separate له or لها joins into one word: رايحة لها becomes رايحالها, رايحة له becomes رايحاله (the ة turns into ا and the pronoun keeps its ل). Definite nouns and common nouns stay as they are (الشنطة لها، الحاجة لها، شنطة لها). By svmovo
+
+## v1.13.1
+A word that already ends in ه does not take a separate pronoun any more: معاه لها stays معاه لها, عليه لها stays عليه لها (before, the ه doubled: معاهلها). رايحة لها still becomes رايحالها. By svmovo

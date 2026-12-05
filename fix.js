@@ -159,6 +159,19 @@
       return pre + w + p;
     });
   }
+  // ---- feminine word ending in ة + separate له / لها joined into one word: رايحة لها -> رايحالها (By svmovo, Dec 5)
+  // The ة becomes ا and the pronoun keeps its ل. Only له and لها are applied, which is what he asked for.
+  var PART_PRON = 'لها|له';
+  var PART_NOUN = {}; 'حاجة حاجه كلمة كلمه ورقة ورقه شنطة شنطه فكرة فكره شقة شقه قصة قصه غرفة غرفه مدرسة مدرسه سيارة عربية نقطة نكتة'.split(' ').forEach(function (w) { PART_NOUN[w] = 1; });
+  var PART_RE = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,})\u0629[ \\t]+(' + PART_PRON + ')(?![' + AR_L + '])', 'g');
+  function joinParticiple(t) {
+    return t.replace(PART_RE, function (m, pre, stem, p) {
+      var k = normKey(stem + '\u0629');
+      if (PART_NOUN[k] || PART_NOUN[normKey(stem + '\u0647')]) return m;          // common nouns, not participles
+      if (/^(ال|وال|بال|لل|فال|كال)/.test(k) || NO_JOIN.test(stem) || NO_JOIN.test(k)) return m;  // definite nouns and function words stay
+      return pre + stem + '\u0627' + p;
+    });
+  }
   // ---- negation: ما + verb + ش joined as م (ما عملتش -> معملتش). Tashkeel on short hollow verbs decides the vowel letter (By svmovo)
   var AR1 = '[\u0621-\u064A]', MK = '[\u064B-\u0652\u0670]*';
   var NEG_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \\t]+((?:' + AR1 + MK + '){2,}\u0634' + MK + ')(?![\u0621-\u064A])', 'g');
@@ -216,6 +229,7 @@
 
     // 5d) separated pronoun endings are joined to the word before them
     t = joinFirstPerson(t);
+    t = joinParticiple(t);
     t = joinPronouns(t);
 
     // 6) punctuation: only period, comma and question mark are allowed

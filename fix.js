@@ -151,7 +151,7 @@
       var k = normKey(w);
       var bm = /^([وف]?)بالنسب[ةه]$/.exec(k);
       if (bm) return pre + bm[1] + 'بالنسبا' + p;  // بالنسبة لي -> بالنسبالي
-      if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةىش]$/.test(w) || isNumKey(k)) return m;
+      if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةىشه]$/.test(w) || isNumKey(k)) return m;   // a word ending in ه already carries a pronoun (معاه لها stays)
       if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
       if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
       // after a long vowel + ل (قال, قول) the two ل merge into one: هقول لك -> هقولك; otherwise plain join: جاب لك -> جابلك

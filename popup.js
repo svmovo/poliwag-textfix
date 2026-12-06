@@ -101,3 +101,93 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
   so.onchange = function () { chrome.storage.local.set({ stopOthers: so.checked }); };
   draw();
 })();
+
+// ---- tag shortcuts ([breath], [laugh], [other_vocalization]) ----
+(async function () {
+  var DEF = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'];
+  var TAGS = ['[breath]', '[laugh]', '[other_vocalization]'];
+  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''] });
+  var keys = (Array.isArray(s.tagKeys) && s.tagKeys.length === 3) ? s.tagKeys.slice() : DEF.slice();
+  var audio = [].concat(s.keysMap || [], s.keysAll || []).filter(Boolean);
+  var box = document.getElementById('tagrows'), err = document.getElementById('tagerr');
+  if (!box) return;
+  function pretty(c) {
+    if (!c) return '\u2014';
+    var parts = String(c).split('+'), code = parts.pop(), out = '';
+    for (var i = 0; i < parts.length; i++) out += parts[i] + '+';
+    return out + code.replace(/^Digit/, '').replace(/^Key/, '').replace(/^Numpad(\d)$/, 'Num $1');
+  }
+  function comboOf(e) {
+    var p = [];
+    if (e.ctrlKey) p.push('Ctrl');
+    if (e.altKey) p.push('Alt');
+    if (e.shiftKey) p.push('Shift');
+    if (e.metaKey) p.push('Meta');
+    p.push((e.code || '').replace(/^Numpad(\d)$/, 'Digit$1'));
+    return p.join('+');
+  }
+  function parse(txt) {
+    if (!txt) return '';
+    var parts = String(txt).split('+').map(function (x) { return x.trim(); }).filter(Boolean);
+    var mods = [], code = '';
+    parts.forEach(function (p) {
+      var l = p.toLowerCase();
+      if (l === 'alt' || l === 'option' || l === 'opt') mods.push('Alt');
+      else if (l === 'ctrl' || l === 'control') mods.push('Ctrl');
+      else if (l === 'shift') mods.push('Shift');
+      else if (l === 'meta' || l === 'cmd' || l === 'command' || l === 'win') mods.push('Meta');
+      else code = p;
+    });
+    if (!code) return '';
+    var c = code;
+    if (/^\d$/.test(c)) c = 'Digit' + c;
+    else if (/^num\s*\d$/i.test(c)) c = 'Digit' + c.replace(/\D/g, '');
+    else if (/^[a-z]$/i.test(c)) c = 'Key' + c.toUpperCase();
+    else if (/^f\d{1,2}$/i.test(c)) c = c.toUpperCase();
+    var out = [];
+    ['Ctrl', 'Alt', 'Shift', 'Meta'].forEach(function (m) { if (mods.indexOf(m) >= 0) out.push(m); });
+    out.push(c);
+    return out.join('+');
+  }
+  function problem(c) {
+    if (!c) return '\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631';
+    var mods = String(c).split('+').slice(0, -1);
+    if (!(mods.indexOf('Ctrl') >= 0 || mods.indexOf('Alt') >= 0 || mods.indexOf('Meta') >= 0)) return '\u0644\u0627\u0632\u0645 Alt \u0623\u0648 Ctrl \u0623\u0648 \u2318 \u0645\u0639 \u0627\u0644\u062d\u0631\u0641';
+    var n = 0; keys.forEach(function (x) { if (x === c) n++; });
+    if (n > 1) return '\u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631 \u062f\u0647 \u0645\u0633\u062a\u0639\u0645\u0644 \u0644\u062a\u0627\u062c \u062a\u0627\u0646\u064a';
+    if (audio.indexOf(c) >= 0) return '\u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631 \u062f\u0647 \u0645\u0633\u062a\u0639\u0645\u0644 \u0644\u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u0635\u0648\u062a';
+    return '';
+  }
+  function save() { chrome.storage.local.set({ tagKeys: keys }); }
+  function set(i, c) {
+    var bak = keys[i]; keys[i] = c;
+    var m = problem(c);
+    if (m) { keys[i] = bak; err.textContent = m + ' \u2014 \u0631\u062c\u0639\u062a\u0647 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646'; draw(); return; }
+    err.textContent = ''; save(); draw();
+  }
+  function draw() {
+    box.innerHTML = '';
+    TAGS.forEach(function (tag, i) {
+      var row = document.createElement('div'); row.className = 'krow';
+      var name = document.createElement('span'); name.textContent = tag; name.dir = 'ltr'; name.style.width = '150px';
+      var inp = document.createElement('input'); inp.type = 'text'; inp.className = 'tin'; inp.value = pretty(keys[i]); inp.placeholder = 'Alt+1';
+      inp.onfocus = function () { inp.select(); };
+      inp.onkeydown = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.code === 'Escape') { draw(); return; }
+        if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return;
+        var c = comboOf(e); inp.value = pretty(c); set(i, c);
+      };
+      inp.onchange = function () { var c = parse(inp.value); if (c) set(i, c); else draw(); };
+      var x = document.createElement('button'); x.className = 'sec'; x.textContent = '\u21ba'; x.title = '\u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a';
+      x.onclick = function () {
+        var bak = keys[i]; keys[i] = DEF[i];
+        var m = problem(DEF[i]);
+        if (m) { keys[i] = bak; err.textContent = m; } else { err.textContent = ''; save(); }
+        draw();
+      };
+      row.append(name, inp, x); box.appendChild(row);
+    });
+  }
+  draw();
+})();

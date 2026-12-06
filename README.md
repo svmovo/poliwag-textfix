@@ -60,3 +60,7 @@ Tag shortcuts: Alt+1 inserts [breath], Alt+2 [laugh], Alt+3 [other_vocalization]
 
 ## v1.14.1
 Fixes found by running the two Maven dumps through v1.14.0: بأول بأول stays بأول بأول and بأسلوب معين stays بأسلوب معين (the با/بأ rule was turning them into بول and بسلوب). A word that already ends in ل takes only one ل: فيوصل لهم becomes فيوصلهم, أعمل لهم becomes أعملهم. برضه and برضو both become بردو. By svmovo
+
+## v1.15.0
+The tag shortcuts are yours to set now. In the popup, the اختصارات التاجات section: click a box and press the combo you want for [breath], [laugh] or [other_vocalization]. The default stays Alt+1 / Alt+2 / Alt+3, the current key shows next to each tag button in the top bar, and a combo that clashes with another tag or with the audio keys is refused. A tag combo needs Alt, Ctrl or ⌘ with it. By svmovo
+Also in v1.15.0: ما + أ + verb + ش drops the alef when it joins, so ما أروحهاش becomes مروحهاش and ما أعرفش becomes معرفش, the same family as مقولش and مسمعش. ما كانش still becomes مكنش. ميّة (with shadda) is water and becomes مياه; bare مية becomes ميت only next to a currency, ألف or في المية, so water written plainly (كوباية مية، مية الشرب) is left alone. By svmovo

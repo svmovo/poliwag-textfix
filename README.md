@@ -57,3 +57,6 @@ A word that already ends in ه does not take a separate pronoun any more: معا
 
 ## v1.14.0
 Tag shortcuts: Alt+1 inserts [breath], Alt+2 [laugh], Alt+3 [other_vocalization] at the cursor in the current segment, with a space on each side (no double spaces). The same three small buttons sit in the top bar. Tanween: stripped everywhere except on common words normally written with it (شكرا، جدا، ايضا، اصلا، مثلا، فعلا، دايما، طبعا، غالبا، عموما، يوميا، خصوصا، اساسا), where the fathatan stays (جدًا). Other tashkeel is still removed. جايباها له becomes جايبهاله (participle + her + له). Maven markup like {name|رفاعي} is left untouched. ما كانش becomes مكنش (كان family: مكنتش، مكنوش، مكن عندي، مكنت). By svmovo
+
+## v1.14.1
+Fixes found by running the two Maven dumps through v1.14.0: بأول بأول stays بأول بأول and بأسلوب معين stays بأسلوب معين (the با/بأ rule was turning them into بول and بسلوب). A word that already ends in ل takes only one ل: فيوصل لهم becomes فيوصلهم, أعمل لهم becomes أعملهم. برضه and برضو both become بردو. By svmovo

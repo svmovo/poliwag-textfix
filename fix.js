@@ -229,6 +229,8 @@
     t = t.replace(/(آ+)[ \t]*[،,]/g, '$1');
     // 2) dashes / hyphens are removed
     t = t.replace(/[ \t]*[-\u2013\u2014\u2010\u2011][ \t]*/g, ' ');
+    // 3a) برضه / برضو -> بردو (By svmovo, Dec 6)
+    t = t.replace(/برضه|برضو/g, 'بردو');
     // 3) بالضبط -> بالظبط
     t = t.replace(/بالضبط/g, 'بالظبط');
     // 4) والَّا -> ولا (with any diacritics)

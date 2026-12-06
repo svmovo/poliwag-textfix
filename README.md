@@ -54,3 +54,6 @@ A feminine word ending in ة followed by a separate له or لها joins into on
 
 ## v1.13.1
 A word that already ends in ه does not take a separate pronoun any more: معاه لها stays معاه لها, عليه لها stays عليه لها (before, the ه doubled: معاهلها). رايحة لها still becomes رايحالها. By svmovo
+
+## v1.14.0
+Tag shortcuts: Alt+1 inserts [breath], Alt+2 [laugh], Alt+3 [other_vocalization] at the cursor in the current segment, with a space on each side (no double spaces). The same three small buttons sit in the top bar. Tanween: stripped everywhere except on common words normally written with it (شكرا، جدا، ايضا، اصلا، مثلا، فعلا، دايما، طبعا، غالبا، عموما، يوميا، خصوصا، اساسا), where the fathatan stays (جدًا). Other tashkeel is still removed. جايباها له becomes جايبهاله (participle + her + له). Maven markup like {name|رفاعي} is left untouched. ما كانش becomes مكنش (كان family: مكنتش، مكنوش، مكن عندي، مكنت). By svmovo

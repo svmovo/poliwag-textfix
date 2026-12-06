@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', '', ''], stopOthers: true, all: ['Digit4', ''] };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', '', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'] };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -260,8 +260,53 @@
     endHold(dc, true);
   }
   window.addEventListener('blur', function () { Object.keys(holds).forEach(function (c) { endHold(c, false); }); });
+
+  // ---- tag shortcuts (By svmovo): Alt+1 [breath], Alt+2 [laugh], Alt+3 [other_vocalization], inserted at the cursor with a space on both sides
+  var TAG_NAMES = ['[breath]', '[laugh]', '[other_vocalization]'];
+  var DEF_TAG_KEYS = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'];
+  function tagCombo(e) {
+    var p = [];
+    if (e.ctrlKey) p.push('Ctrl');
+    if (e.altKey) p.push('Alt');
+    if (e.shiftKey) p.push('Shift');
+    if (e.metaKey) p.push('Meta');
+    p.push(codeOf(e));
+    return p.join('+');
+  }
+  function tagFor(e) {
+    var c = tagCombo(e), ks = cfg.tagKeys || DEF_TAG_KEYS;
+    for (var i = 0; i < ks.length && i < TAG_NAMES.length; i++) if (ks[i] && ks[i] === c) return TAG_NAMES[i];
+    return null;
+  }
+  function announceTags() {
+    try { document.dispatchEvent(new CustomEvent('pwkeys-tagkeys', { detail: JSON.stringify({ keys: (cfg.tagKeys || DEF_TAG_KEYS), tags: TAG_NAMES }) })); } catch (x) {}
+  }
+  document.addEventListener('pwkeys-tagkeys-ask', announceTags);
+  var lastTa = null;
+  window.addEventListener('focusin', function (e) { var t = e.target; if (t && t.tagName === 'TEXTAREA') lastTa = t; }, true);
+  function insertTag(tag) {
+    var ta = document.activeElement && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement : (lastTa && lastTa.isConnected ? lastTa : null);
+    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
+    var before = v.slice(0, a), after = v.slice(b);
+    var ins = (before && !/\s$/.test(before) ? ' ' : '') + tag + (after && /^\s/.test(after) ? '' : ' ');
+    var nv = before + ins + after, pos = before.length + ins.length;
+    var win = ta.ownerDocument.defaultView || window;
+    Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(ta, nv);
+    ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+    ta.dispatchEvent(new win.Event('change', { bubbles: true }));
+    try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
+    toast(tag);
+    return true;
+  }
   function onKey(e) {
     if (!cfg.on) return;
+    var tg = tagFor(e);
+    if (tg && !inBar(e)) {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) insertTag(tg);
+      return;
+    }
     if (isDigitKey(e) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !inBar(e)) {
       // digits never type on the annotate page; they only control the audio
       e.preventDefault(); e.stopPropagation();
@@ -295,8 +340,10 @@
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('pwkeys-config', function (ev) {
-    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; } } catch (e) {}
+    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length === 3) cfg.tagKeys = c.tagKeys; announceTags(); } } catch (e) {}
   });
+  document.addEventListener('pwkeys-tag', function (ev) { var t = String(ev.detail || ''); if (/^\[(breath|laugh|other_vocalization)\]$/.test(t)) insertTag(t); });
+  announceTags();
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));
-  window.__pwKeys = { cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
+  window.__pwKeys = { insertTag: insertTag, cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
 })();

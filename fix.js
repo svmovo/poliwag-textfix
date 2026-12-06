@@ -90,7 +90,7 @@
   // ---- digits -> Egyptian colloquial number words (By svmovo) ----
   var ONES = ['صفر','واحد','اتنين','تلاتة','اربعة','خمسة','ستة','سبعة','تمانية','تسعة','عشرة','احداشر','اتناشر','تلتاشر','اربعتاشر','خمستاشر','ستاشر','سبعتاشر','تمنتاشر','تسعتاشر'];
   var TENS = ['','','عشرين','تلاتين','اربعين','خمسين','ستين','سبعين','تمانين','تسعين'];
-  var HUND = ['','مية','ميتين','تلتمية','ربعمية','خمسمية','ستمية','سبعمية','تمنمية','تسعمية'];
+  var HUND = ['','ميت','ميتين','تلتمية','ربعمية','خمسمية','ستمية','سبعمية','تمنمية','تسعمية'];
   var THOU = ['','','','تلات','اربع','خمس','ست','سبع','تمن','تسع','عشر'];
   var AR_DIGITS = { '٠':0,'١':1,'٢':2,'٣':3,'٤':4,'٥':5,'٦':6,'٧':7,'٨':8,'٩':9,'۰':0,'۱':1,'۲':2,'۳':3,'۴':4,'۵':5,'۶':6,'۷':7,'۸':8,'۹':9 };
   function below1000(n) {
@@ -187,6 +187,7 @@
   }
   function joinNegation(t) {
     return t.replace(NEG_RE, function (m, pre, wf, w) {
+      w = w.replace(/^[\u0623\u0625\u0622][\u064B-\u0652\u0670]*/, '');   // alef after ما drops when it joins: ما أروحهاش -> مروحهاش (By svmovo, Dec 6)
       if (/^\u0643\u0627\u0646/.test(w)) w = '\u0643\u0646' + w.slice(3);   // كان family: ما كانش -> مكنش (By svmovo, Dec 6)
       var h = HOLLOW_RE.exec(w);
       if (h && h[0].charAt(2) !== '\u0652') {
@@ -223,6 +224,9 @@
     var tags = [];
     t = t.replace(/\[[^\]\[\n]{1,40}\]|\{[^{}\n]{1,60}\}/g, function (m) { tags.push(m); return 'ZQTAG' + (tags.length - 1) + 'ZQ'; });
 
+    // ميّة (with shadda) is water -> مياه; runs before the number words, which would drop the shadda (By svmovo, Dec 6)
+    var MK0 = '[\u064B-\u0650\u0652\u0670]*';
+    t = t.replace(new RegExp('م' + MK0 + 'ي' + MK0 + '\u0651' + MK0 + '[ةه]', 'g'), 'مياه');
     t = convertDigits(t);
     t = convertNumberWords(t);
     // 1) comma after an "آآآ" filler is removed (the filler stays)
@@ -239,6 +243,8 @@
     });
     // 5) feminine kasra at the end of a word becomes ya (انتِ -> انتي)
     t = t.replace(/([\u0621-\u064A])[\u064E\u064F\u0651\u0652]*\u0650[\u064E\u064F\u0651\u0652]*(?![\u0621-\u064A\u064B-\u0652])/g, '$1ي');
+    // 5z) ميّة (with shadda) is water -> مياه; bare مية counts as hundred -> ميت only next to a currency, ألف or في المية (By svmovo, Dec 6)
+    t = t.replace(new RegExp('(^|[^\u0621-\u064A])م' + MARKS + 'ي' + MARKS + 'ة(?=[ \t]+(?:جنيه|جنيها|دولار|ريال|يورو|درهم|دينار|قرش|الف|ألف|في المية|في المائة|بالمية))', 'g'), function (m, pre) { return pre + 'ميت'; });
     // 5a) negation ما + verb + ش (needs tashkeel, so before it is removed)
     t = joinKan(t);
     t = joinNegation(t);

@@ -62,6 +62,7 @@
     '.find input{width:48px;height:24px;border:0;background:transparent;color:#fff;font:700 13px Consolas,monospace;text-align:center;outline:none}' +
     '.btn{height:34px;border-radius:9px;border:1px solid;padding:0 12px;font-weight:600;font-size:12px;cursor:pointer;font-family:inherit;color:#fff}.btn:hover:not(:disabled){filter:brightness(1.12)}.btn:disabled{opacity:.45;cursor:not-allowed}' +
     '.fix{background:#7A1C38;border-color:#9B2A4B}.green,.nxt{background:#15803D;border-color:#22A052}.keep{background:#EAB308;border-color:#FACC15;color:#18181B}.all{background:#7A1C38;border-color:#9B2A4B}.undo{background:#6B4226;border-color:#8A5A37}.prv{background:#D4D4D8;border-color:#E4E4E7;color:#18181B}.pbtn{width:32px;height:32px;border-radius:50%;border:1px solid #9B2A4B;background:#7A1C38;color:#fff;cursor:pointer;padding:0;font-size:12px;display:inline-flex;align-items:center;justify-content:center}.pbtn:disabled{opacity:.45;cursor:not-allowed}.seg{font-weight:700;font-size:13px;color:#E7E7EA;white-space:nowrap;min-width:54px;text-align:center}' +
+    '.tg{height:26px;border-radius:7px;border:1px solid #3A3A42;background:#2A2A30;color:#E7E7EA;padding:0 8px;font:600 11px Consolas,monospace;cursor:pointer}.tg:hover{filter:brightness(1.25)}.tg.main{border-color:#9B2A4B}.tg .tk{opacity:.55;font-size:10px;margin-inline-start:4px;direction:ltr;display:inline-block}' +
     '.min{background:#2A2A30;border:1px solid #3A3A42;color:#E7E7EA;border-radius:999px;height:24px;width:24px;cursor:pointer;font-size:11px;padding:0}' +
     '.out{flex:1 1 auto!important;min-width:0;min-height:34px;height:auto;line-height:1.6;max-height:calc(70vh - 20px);overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#151517;border:1px solid #3A3A42;border-radius:8px;color:#E7E7EA;font-size:14px;padding:3px 10px;direction:rtl;text-align:right;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif}' +
     '.out.empty{color:#71717A;font-style:italic}.note{font-size:11px;font-weight:700;white-space:normal;max-width:230px;line-height:1.3}.ok{color:#6EE7A0}.err{color:#FCA5A5}.muted{color:#A1A1AA}' +
@@ -74,6 +75,7 @@
       '<button class="btn fix" id="fix">بحث</button>' +
       '<span class="seg" id="seg" dir="rtl"></span>' +
       '<button class="btn nxt" id="nxt">التالي</button><button class="btn green" id="rep" disabled>استبدال</button><button class="btn undo" id="undo" disabled>رجوع</button><button class="btn all" id="all" title="يصلّح ويستبدل كل السيجمنتات في الصفحة">تصليح الكل</button>' +
+      '<button class="tg main" data-tag="[breath]" title="Alt+1">[breath]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[laugh]" title="Alt+2">[laugh]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[other_vocalization]" title="Alt+3">[other]<span class="tk" dir="ltr"></span></button>' +
       '<div class="out empty" id="out" dir="rtl" title="">اكتب رقم السيجمنت ودوس بحث</div>' +
       '<span class="note muted" id="note"></span>' +
       '<button class="btn prv" id="prv">السابق</button>' +
@@ -193,6 +195,34 @@
     cur = null; $('rep').disabled = true;
     note('✓ اتبدّل ' + batch.length + ' سيجمنت' + (same ? ' (' + same + ' سليم)' : '') + (bad ? ' (' + bad + ' فشل)' : ''), bad ? 'err' : 'ok');
   }
+  [].forEach.call(sh.querySelectorAll('.tg'), function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    b.addEventListener('click', function () {
+      var tag = b.getAttribute('data-tag');
+      var docs = allDocs(), ta = null;
+      for (var i = 0; i < docs.length && !ta; i++) { var a = docs[i].activeElement; if (a && a.tagName === 'TEXTAREA') ta = a; }
+      if (ta) { ta.ownerDocument.dispatchEvent(new CustomEvent('pwkeys-tag', { detail: tag })); }
+      else document.dispatchEvent(new CustomEvent('pwkeys-tag', { detail: tag }));
+    });
+  });
+  // the key shown next to each tag button comes from the page (keys-main.js)
+  function shortKey(c) {
+    if (!c) return '';
+    var parts = String(c).split('+'), code = parts.pop(), out = '';
+    for (var i = 0; i < parts.length; i++) out += parts[i] === 'Ctrl' ? '\u2303' : parts[i] === 'Alt' ? '\u2325' : parts[i] === 'Shift' ? '\u21e7' : parts[i] === 'Meta' ? '\u2318' : parts[i];
+    return out + code.replace(/^Digit/, '').replace(/^Key/, '').replace(/^Numpad(\d)$/, 'N$1');
+  }
+  document.addEventListener('pwkeys-tagkeys', function (ev) {
+    try {
+      var d = JSON.parse(ev.detail || '{}'), ks = d.keys || [], ts = d.tags || [];
+      [].forEach.call(sh.querySelectorAll('.tg'), function (b) {
+        var i = ts.indexOf(b.getAttribute('data-tag')), k = i >= 0 ? ks[i] : '';
+        var sp = b.querySelector('.tk'); if (sp) sp.textContent = shortKey(k);
+        if (k) b.title = k;
+      });
+    } catch (x) {}
+  });
+  try { document.dispatchEvent(new CustomEvent('pwkeys-tagkeys-ask')); } catch (x) {}
   $('all').onclick = doAll;
   $('undo').onclick = doUndo;
   $('prv').onclick = doPrev;

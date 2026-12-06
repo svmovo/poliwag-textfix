@@ -153,6 +153,7 @@
       if (bm) return pre + bm[1] + 'بالنسبا' + p;  // بالنسبة لي -> بالنسبالي
       if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةىشه]$/.test(w) || isNumKey(k)) return m;   // a word ending in ه already carries a pronoun (معاه لها stays)
       if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
+      if (p === 'له' && /^[وف]?[\u0621-\u064A]{2,}اها$/.test(w)) w = w.slice(0, -3) + 'ها';   // participle + her + له: جايباها له -> جايبهاله
       if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
       // after a long vowel + ل (قال, قول) the two ل merge into one: هقول لك -> هقولك; otherwise plain join: جاب لك -> جابلك
       if (/[\u0627\u0648]\u0644$/.test(w)) p = p.slice(1);
@@ -176,8 +177,17 @@
   var AR1 = '[\u0621-\u064A]', MK = '[\u064B-\u0652\u0670]*';
   var NEG_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \\t]+((?:' + AR1 + MK + '){2,}\u0634' + MK + ')(?![\u0621-\u064A])', 'g');
   var HOLLOW_RE = new RegExp('^(' + AR1 + ')([\u064F\u0650])[\u064E\u064F\u0650\u0651\u0652]*(' + AR1 + ')' + MK + '((?:\u062A|\u0646\u0627|\u062A\u064A|\u062A\u0648|\u062A\u0648\u0627)?)' + MK + '\u0634' + MK + '$');
+  var KAN = { 'كان': 'كن', 'كانت': 'كنت', 'كانوا': 'كنوا', 'كنت': 'كنت', 'كنتوا': 'كنتوا' };
+  var KAN_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \t]+(' + Object.keys(KAN).map(function (w) { return w.split('').join(MK); }).join('|') + ')(?![\u0621-\u064A])', 'g');
+  function joinKan(t) {
+    return t.replace(KAN_RE, function (m, pre, wf, w) {
+      var k = w.replace(/[\u064B-\u0652\u0670]/g, '');
+      return pre + wf + '\u0645' + (KAN[k] || k);
+    });
+  }
   function joinNegation(t) {
     return t.replace(NEG_RE, function (m, pre, wf, w) {
+      if (/^\u0643\u0627\u0646/.test(w)) w = '\u0643\u0646' + w.slice(3);   // كان family: ما كانش -> مكنش (By svmovo, Dec 6)
       var h = HOLLOW_RE.exec(w);
       if (h && h[0].charAt(2) !== '\u0652') {
         // damma -> و, kasra -> ي (only for C+vowel+C+suffix+ش shapes, e.g. رُحتش, جِبتش); skip if the vowel letter is already there
@@ -197,12 +207,21 @@
       return pre + wf + '\u0628' + stem;
     });
   }
+  // ---- tashkeel is stripped; fathatan (tanween) is kept only on common words normally written with it (By svmovo, Dec 6)
+  var TW_KEEP = {}; 'شكرا جدا ايضا اصلا مثلا فعلا دايما طبعا غالبا عموما يوميا خصوصا اساسا'.split(' ').forEach(function (w) { TW_KEEP[w] = 1; });
+  function stripMarksWord(w) {
+    var plain = w.replace(/[\u064B-\u065F\u0670\u0640]/g, '');
+    if (w.indexOf('\u064B') < 0 || plain.charAt(plain.length - 1) !== '\u0627') return plain;
+    var k = normKey(plain).replace(/[أإآٱ]/g, 'ا'), k2 = k.replace(/^[وفب]/, '');
+    if (TW_KEEP[k] || TW_KEEP[k2]) return plain.slice(0, -1) + '\u064B\u0627';
+    return plain;
+  }
   function fixText(input, opts) {
     var t = String(input == null ? '' : input);
     t = t.replace(/\r\n?/g, '\n');
     t = t.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');  // odd spaces and invisible marks
     var tags = [];
-    t = t.replace(/\[[^\]\[\n]{1,40}\]/g, function (m) { tags.push(m); return 'ZQTAG' + (tags.length - 1) + 'ZQ'; });
+    t = t.replace(/\[[^\]\[\n]{1,40}\]|\{[^{}\n]{1,60}\}/g, function (m) { tags.push(m); return 'ZQTAG' + (tags.length - 1) + 'ZQ'; });
 
     t = convertDigits(t);
     t = convertNumberWords(t);
@@ -219,9 +238,10 @@
     // 5) feminine kasra at the end of a word becomes ya (انتِ -> انتي)
     t = t.replace(/([\u0621-\u064A])[\u064E\u064F\u0651\u0652]*\u0650[\u064E\u064F\u0651\u0652]*(?![\u0621-\u064A\u064B-\u0652])/g, '$1ي');
     // 5a) negation ما + verb + ش (needs tashkeel, so before it is removed)
+    t = joinKan(t);
     t = joinNegation(t);
     // 5b) remove tashkeel (fatha, damma, kasra, tanwin, shadda, sukun, dagger alif, small marks) and tatweel
-    t = t.replace(/[\u064B-\u0652\u0653-\u065F\u0670\u0640]/g, '');
+    t = t.replace(/[\u0621-\u064A\u064B-\u065F\u0670\u0640]+/g, stripMarksWord);
     // 5c) hamza: letters are kept unless HAMZA_MODE is 'strip' (the filler آ is never touched)
     if (((opts && opts.hamza) || HAMZA_MODE) === 'strip') {
       t = t.replace(/[أإٱ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '');

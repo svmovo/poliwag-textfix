@@ -75,7 +75,7 @@
       '<button class="btn fix" id="fix">بحث</button>' +
       '<span class="seg" id="seg" dir="rtl"></span>' +
       '<button class="btn nxt" id="nxt">التالي</button><button class="btn green" id="rep" disabled>استبدال</button><button class="btn undo" id="undo" disabled>رجوع</button><button class="btn all" id="all" title="يصلّح ويستبدل كل السيجمنتات في الصفحة">تصليح الكل</button>' +
-      '<button class="tg main" data-tag="[breath]" title="Alt+1">[breath]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[laugh]" title="Alt+2">[laugh]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[other_vocalization]" title="Alt+3">[other]<span class="tk" dir="ltr"></span></button>' +
+      '<button class="tg main" data-tag="[breath]" title="Alt+1">[breath]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[laugh]" title="Alt+2">[laugh]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="[other_vocalization]" title="Alt+3">[other]<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="آآ" title="Alt+4">آآ<span class="tk" dir="ltr"></span></button><button class="tg" data-tag="امم" title="Alt+5">امم<span class="tk" dir="ltr"></span></button><button class="tg" id="del" title="Alt+6">⌫<span class="tk" dir="ltr"></span></button>' +
       '<div class="out empty" id="out" dir="rtl" title="">اكتب رقم السيجمنت ودوس بحث</div>' +
       '<span class="note muted" id="note"></span>' +
       '<button class="btn prv" id="prv">السابق</button>' +
@@ -214,7 +214,8 @@
   }
   document.addEventListener('pwkeys-tagkeys', function (ev) {
     try {
-      var d = JSON.parse(ev.detail || '{}'), ks = d.keys || [], ts = d.tags || [];
+      var d = JSON.parse(ev.detail || '{}'), ks = d.keys || [], ts = d.tags || [], dk = d.delKey || '';
+      if (delBtn) { var sp0 = delBtn.querySelector('.tk'); if (sp0) sp0.textContent = shortKey(dk); if (dk) delBtn.title = dk; }
       [].forEach.call(sh.querySelectorAll('.tg'), function (b) {
         var i = ts.indexOf(b.getAttribute('data-tag')), k = i >= 0 ? ks[i] : '';
         var sp = b.querySelector('.tk'); if (sp) sp.textContent = shortKey(k);
@@ -223,6 +224,15 @@
     } catch (x) {}
   });
   try { document.dispatchEvent(new CustomEvent('pwkeys-tagkeys-ask')); } catch (x) {}
+  var delBtn = sh.getElementById('del');
+  if (delBtn) {
+    delBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    delBtn.addEventListener('click', function () {
+      var docs = allDocs(), ta = null;
+      for (var i = 0; i < docs.length && !ta; i++) { var a = docs[i].activeElement; if (a && a.tagName === 'TEXTAREA') ta = a; }
+      (ta ? ta.ownerDocument : document).dispatchEvent(new CustomEvent('pwkeys-del'));
+    });
+  }
   $('all').onclick = doAll;
   $('undo').onclick = doUndo;
   $('prv').onclick = doPrev;

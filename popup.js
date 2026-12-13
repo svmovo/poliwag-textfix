@@ -104,10 +104,13 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
 
 // ---- tag shortcuts ([breath], [laugh], [other_vocalization]) ----
 (async function () {
-  var DEF = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'];
-  var TAGS = ['[breath]', '[laugh]', '[other_vocalization]'];
-  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''] });
-  var keys = (Array.isArray(s.tagKeys) && s.tagKeys.length === 3) ? s.tagKeys.slice() : DEF.slice();
+  var DEF = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
+  var TAGS = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
+  var DELDEF = 'Alt+Digit6';
+  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF });
+  var keys = DEF.slice();
+  if (Array.isArray(s.tagKeys)) for (var z = 0; z < s.tagKeys.length && z < DEF.length; z++) if (s.tagKeys[z]) keys[z] = s.tagKeys[z];
+  var del = (typeof s.delKey === 'string' && s.delKey) ? s.delKey : DELDEF;
   var audio = [].concat(s.keysMap || [], s.keysAll || []).filter(Boolean);
   var box = document.getElementById('tagrows'), err = document.getElementById('tagerr');
   if (!box) return;
@@ -188,6 +191,27 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
       };
       row.append(name, inp, x); box.appendChild(row);
     });
+    // the delete shortcut sits in the same alt list
+    var drow = document.createElement('div'); drow.className = 'krow';
+    var dname = document.createElement('span'); dname.textContent = '⌫ مسح حرف'; dname.style.width = '150px';
+    var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(del); dinp.placeholder = 'Alt+6';
+    dinp.onfocus = function () { dinp.select(); };
+    function setDel(c) {
+      var m = problem(c);
+      if (!m && keys.indexOf(c) >= 0) m = 'الاختصار ده مستعمل لتاج';
+      if (m) { err.textContent = m + ' — رجعته زي ما كان'; draw(); return; }
+      del = c; err.textContent = ''; chrome.storage.local.set({ delKey: del }); draw();
+    }
+    dinp.onkeydown = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === 'Escape') { draw(); return; }
+      if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return;
+      setDel(comboOf(e));
+    };
+    dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
+    var dx = document.createElement('button'); dx.className = 'sec'; dx.textContent = '↺'; dx.title = 'الافتراضي';
+    dx.onclick = function () { del = DELDEF; chrome.storage.local.set({ delKey: del }); draw(); };
+    drow.append(dname, dinp, dx); box.appendChild(drow);
   }
   draw();
 })();

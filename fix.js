@@ -173,6 +173,39 @@
       return pre + stem + '\u0627' + p;
     });
   }
+  // ---- Sameh's Dec 13 pairs, first word becomes the second (By svmovo)
+  // 1) ها + present verb -> ه + verb: هابقى -> هبقى, هاخرج -> هخرج
+  var HA_NOUN = /^(هات|هاتف|هاتفية|هانم|هامة|هام|هامش|هامشية|هائل|هائلة|هالك|هالكة|هارب|هاربة|هاجر|هاجس|هاوي|هاوية|هابط|هابطة|هايل|هايف|هايفة|هادي|هادية|هايج|هايجة|هاك|هاكر|هاند|هاي|هال|هالوين|هايت)$/;
+  var HA_RE = new RegExp('(^|[^' + AR_L + '])([وف]?)(ها)([' + AR_L + ']{2,5})(?![' + AR_L + '])', 'g');
+  function joinFuture(t) {
+    return t.replace(HA_RE, function (m, pre, wf, ha, stem) {
+      var w = ha + stem;
+      if (HA_NOUN.test(w)) return m;
+      if (/(ة|ه|ات|ان|ين|ون)$/.test(stem)) return m;
+      return pre + wf + 'ه' + stem;
+    });
+  }
+  // 2) مب + ا + verb + ش -> مب + verb + ش: مباعرفش -> مبعرفش, مبافهمش -> مبفهمش
+  var MUB_RE = new RegExp('(^|[^' + AR_L + '])([وف]?مب)([أإ]?ا)((?:[' + AR_L + ']){2,})ش(?![' + AR_L + '])', 'g');
+  function joinMub(t) {
+    return t.replace(MUB_RE, function (m, pre, mub, alef, stem) { return pre + mub + stem + 'ش'; });
+  }
+  // 3) hollow verbs written short: قلت -> قولت, رحت -> روحت (with their endings)
+  var HOLLOW = { 'قلت': 'قولت', 'قلتي': 'قولتي', 'قلنا': 'قولنا', 'قلتوا': 'قولتوا', 'قلتم': 'قولتم', 'قلتن': 'قولتن', 'قلتها': 'قولتها', 'قلته': 'قولته', 'قلتهم': 'قولتهم', 'قلتهن': 'قولتهن',
+                 'رحت': 'روحت', 'رحتي': 'روحتي', 'رحنا': 'روحنا', 'رحتوا': 'روحتوا', 'رحتم': 'روحتم', 'رحتن': 'روحتن', 'رحتلها': 'روحتلها', 'رحتلهم': 'روحتلهم' };
+  var HOLLOW_WORD = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,6})(?![' + AR_L + '])', 'g');
+  function fixHollow(t) {
+    return t.replace(HOLLOW_WORD, function (m, pre, w) {
+      var v = HOLLOW[w];
+      if (v) return pre + v;
+      var pfx = /^([وف])/.exec(w);
+      if (pfx && HOLLOW[w.slice(1)]) return pre + pfx[1] + HOLLOW[w.slice(1)];
+      return m;
+    });
+  }
+  // 4) حوالي -> حواليا only when no word follows it (قعدوا حوالي -> قعدوا حواليا; حوالي الساعة stays)
+  var HAWALI_RE = new RegExp('(^|[^' + AR_L + '])حوالي(?![ \t]+[' + AR_L + '])', 'g');
+  function fixHawali(t) { return t.replace(HAWALI_RE, function (m, pre) { return pre + 'حواليا'; }); }
   // ---- negation: ما + verb + ش joined as م (ما عملتش -> معملتش). Tashkeel on short hollow verbs decides the vowel letter (By svmovo)
   var AR1 = '[\u0621-\u064A]', MK = '[\u064B-\u0652\u0670]*';
   var NEG_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \\t]+((?:' + AR1 + MK + '){2,}\u0634' + MK + ')(?![\u0621-\u064A])', 'g');
@@ -257,6 +290,10 @@
 
     // 5d) separated pronoun endings are joined to the word before them
     t = joinFirstPerson(t);
+    t = joinFuture(t);
+    t = joinMub(t);
+    t = fixHollow(t);
+    t = fixHawali(t);
     t = joinParticiple(t);
     t = joinPronouns(t);
 

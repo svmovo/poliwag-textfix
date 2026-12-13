@@ -64,3 +64,8 @@ Fixes found by running the two Maven dumps through v1.14.0: بأول بأول st
 ## v1.15.0
 The tag shortcuts are yours to set now. In the popup, the اختصارات التاجات section: click a box and press the combo you want for [breath], [laugh] or [other_vocalization]. The default stays Alt+1 / Alt+2 / Alt+3, the current key shows next to each tag button in the top bar, and a combo that clashes with another tag or with the audio keys is refused. A tag combo needs Alt, Ctrl or ⌘ with it. By svmovo
 Also in v1.15.0: ما + أ + verb + ش drops the alef when it joins, so ما أروحهاش becomes مروحهاش and ما أعرفش becomes معرفش, the same family as مقولش and مسمعش. ما كانش still becomes مكنش. ميّة (with shadda) is water and becomes مياه; bare مية becomes ميت only next to a currency, ألف or في المية, so water written plainly (كوباية مية، مية الشرب) is left alone. By svmovo
+
+## v1.16.0
+Sameh's Dec 13 word pairs, first word becomes the second: هابقى -> هبقى, هاخرج -> هخرج, هانزل -> هنزل, هاعمل -> هعمل, هالبس -> هلبس, هاقعد -> هقعد, هاروح -> هروح, هاعرف -> هعرف (any ها + present verb, with nouns like هات، هانم، هادي، هايج، هاجر left alone), مباعرفش -> مبعرفش and مبافهمش -> مبفهمش (any مب + ا + verb + ش), قلت -> قولت, قلتي -> قولتي, رحت -> روحت, رحتي -> روحتي (with their endings), حوالي -> حواليا when no word follows it. By svmovo
+Also in v1.16.0: two more alt shortcuts, آآ and امم, inserted like the tags. A delete shortcut (default Alt+6) removes one character before the cursor in the segment. All of them, the five insertions and the delete, sit in the same alt list in the popup and show their current key next to each button in the top bar. By svmovo
+

@@ -73,3 +73,6 @@ Also in v1.16.0: two more alt shortcuts, آآ and امم, inserted like the tags
 More of Sameh's pairs: بالبس -> بلبس, بابقى -> ببقى, شفتي -> شوفتي, شفت -> شوفت (with شفنا، شفتوا), هم -> هما when it stands alone. English words the machine writes in Arabic go back to English, with the article dropped: التيك توك -> TikTok، الكورس ده اونلاين -> course ده online، فيديو كول -> video call، سوشيال ميديا -> social media، plus about a hundred more (اللينك، الباسورد، الاكاونت، الميتينج، الديدلاين، الكلاينت، الفيدباك، الاوتفيت، الستايل، البراند، الدليفري، المينيو، اللوكيشن، الكويز، الميدتيرم، الاسايمنت، الاكتشوالي، الليترالي، الانيووي، الاوريجينال، الريكومنديشن...). By svmovo
 Also in v1.17.0: copy (Alt+7) and paste (Alt+8) shortcuts in the same alt list, and a third audio channel: key 3 plays channel 2, and the play-all key now covers all three channels. By svmovo
 
+## v1.17.1
+مئة and مائة become مية, including behind ال / بال / وال: المئة -> المية، بالمئة -> بالميّة -> بالميّة becomes بالمية، وخمسين بالمئة -> خمسين بالمية. By svmovo
+

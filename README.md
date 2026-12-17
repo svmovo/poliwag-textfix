@@ -87,3 +87,5 @@ Add Topics: reads the whole unit transcript text from the page (text only, never
 ## v1.19.1
 Quiet look in Maven's own palette: dark navy page, slate-blue glass cards, white and pale-blue text, one cyan-blue accent on Activate, no colour washes or glows. One icon family across the popup, and the checked box is a normal tick again. Add Topics now clicks the picker row properly (real pointer events, Enter as a fallback) and confirms the topic landed before moving to the next one. Default model is gemini-3.5-flash-lite, and a 404 that names a replacement model puts that name in the model field for you. The copy button at the top of the popup is removed; the Alt+7 نسخ shortcut stays. By svmovo
 
+## v1.19.2
+One button, «نضّف التحذيرات»: it applies only real fixes — Extend back or Extend forward (picked by where the gap sits) and Merge on same-speaker splits closer than 2 seconds. It never presses Dismiss, Not speech or Submit, and it reports what it did and what it left alone. By svmovo

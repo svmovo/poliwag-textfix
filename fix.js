@@ -396,6 +396,9 @@
     // ميّة (with shadda) is water -> مياه; runs before the number words, which would drop the shadda (By svmovo, Dec 6)
     var MK0 = '[\u064B-\u0650\u0652\u0670]*';
     t = t.replace(new RegExp('م' + MK0 + 'ي' + MK0 + '\u0651' + MK0 + '[ةه]', 'g'), 'مياه');
+    // مئة / مائة -> مية, also behind ال / بال / وال (By svmovo, Dec 17)
+    var MIAA = new RegExp('(^|[^' + AR_L + '])([وفبك]?ال)م[\u064B-\u0652]*[\u0627]?[\u064B-\u0652]*[\u0626][\u064B-\u0652]*[\u0629](?![' + AR_L + '])', 'g');
+    t = t.replace(MIAA, function (m, pre, pfx) { return pre + pfx + 'مية'; });
     t = convertDigits(t);
     t = convertNumberWords(t);
     // 1) comma after an "آآآ" filler is removed (the filler stays)

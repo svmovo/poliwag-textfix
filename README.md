@@ -89,3 +89,5 @@ Quiet look in Maven's own palette: dark navy page, slate-blue glass cards, white
 
 ## v1.19.2
 One button, «نضّف التحذيرات»: it applies only real fixes — Extend back or Extend forward (picked by where the gap sits) and Merge on same-speaker splits closer than 2 seconds. It never presses Dismiss, Not speech or Submit, and it reports what it did and what it left alone. By svmovo
+Two more word rules: ايفون / أيفون / إيفون become iPhone, and سامسونج / سامسونغ become Samsung, with the Arabic article dropped as usual. By svmovo
+

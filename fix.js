@@ -386,19 +386,6 @@
     }
     return t;
   }
-  // ---- PII: names from the user's own list, wrapped in {name|X} (By svmovo, Dec 17)
-  var PII = { on: false, names: [], style: 'brace' };
-  function setPII(cfg) {
-    PII.on = !!(cfg && cfg.on);
-    PII.names = (cfg && cfg.names) ? cfg.names.filter(function (x) { return x && String(x).trim(); }).map(function (x) { return String(x).trim(); }) : [];
-    PII.style = (cfg && cfg.style === 'tag') ? 'tag' : 'brace';
-  }
-  function applyPII(t) {
-    if (!PII.on || !PII.names.length) return t;
-    var list = PII.names.slice().sort(function (a, b) { return b.length - a.length; });
-    var re = new RegExp('(^|[^' + AR_L + '])(' + list.join('|') + ')(?![' + AR_L + '])', 'g');
-    return t.replace(re, function (m, pre, nm) { return pre + (PII.style === 'tag' ? '[name]' : '{name|' + nm + '}'); });
-  }
   function fixText(input, opts) {
     var t = String(input == null ? '' : input);
     t = t.replace(/\r\n?/g, '\n');
@@ -468,9 +455,8 @@
     t = t.replace(/\u0001/g, ',');
     t = t.replace(/\?/g, '\u061F'); // Arabic question mark
     t = t.replace(/ZQTAG(\d+)ZQ/g, function (m, i) { return tags[+i]; });
-    return applyPII(t.trim());
+    return t.trim();
   }
   root.fixText = fixText;
-  root.setPII = setPII;
-  if (typeof module !== 'undefined') module.exports = { fixText: fixText, setPII: setPII };
+  if (typeof module !== 'undefined') module.exports = { fixText: fixText };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,3 +1,14 @@
+// one icon family for the whole popup: 16px box, 1.5 stroke, round caps, outline only (By svmovo, Dec 17)
+var PWT_ICON = function (name) {
+  var d = {
+    x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+    reset: '<path d="M3.5 6.2A5.5 5.5 0 1 1 3.2 9.6"/><path d="M3.2 3.2v3.2h3.2"/>',
+    del: '<path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h8l3 4-3 4h-8A1.5 1.5 0 0 1 3 10.5z"/><path d="M7.5 6.5l3 3M10.5 6.5l-3 3"/>',
+    copy: '<rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/>',
+    paste: '<rect x="3.5" y="3.2" width="9" height="10.3" rx="1.5"/><path d="M6 3.2v-.7c0-.7.6-1.3 1.3-1.3h1.4c.7 0 1.3.6 1.3 1.3v.7"/>'
+  }[name] || '';
+  return '<svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+};
 var msg = document.getElementById('msg');
 function flash(t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 2200); }
 // copies the corrected text of the segment he is standing on, from the page (By svmovo, Dec 17)
@@ -10,7 +21,7 @@ document.getElementById('copyseg').onclick = async function () {
     var txt = res && res.text ? String(res.text) : '';
     if (!txt.trim()) { flash('مفيش نص مصحح لسه — افتح السيجمنت من البار الأول'); return; }
     await navigator.clipboard.writeText(txt);
-    flash('اتنسخ ✓');
+    flash('اتنسخ');
   } catch (e) { flash('مقدرتش أنسخ'); }
 };
 
@@ -87,7 +98,7 @@ document.getElementById('copyseg').onclick = async function () {
         }
         document.addEventListener('keydown', h, true);
       };
-      var x = document.createElement('button'); x.className = 'sec'; x.textContent = '✕'; x.title = 'مسح';
+      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('x'); x.title = 'مسح';
       x.onclick = function () { put(i, ''); save(); draw(); };
       row.append(name, b, x); box.appendChild(row);
     });
@@ -182,7 +193,7 @@ document.getElementById('copyseg').onclick = async function () {
         var c = comboOf(e); inp.value = pretty(c); set(i, c);
       };
       inp.onchange = function () { var c = parse(inp.value); if (c) set(i, c); else draw(); };
-      var x = document.createElement('button'); x.className = 'sec'; x.textContent = '\u21ba'; x.title = '\u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a';
+      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('reset'); x.title = '\u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a';
       x.onclick = function () {
         var bak = keys[i]; keys[i] = DEF[i];
         var m = problem(DEF[i]);
@@ -192,9 +203,9 @@ document.getElementById('copyseg').onclick = async function () {
       row.append(name, inp, x); box.appendChild(row);
     });
     // delete / copy / paste sit in the same alt list
-    function extraRow(label, ph, getV, setV) {
+    function extraRow(ic, label, ph, getV, setV) {
       var drow = document.createElement('div'); drow.className = 'krow';
-      var dname = document.createElement('span'); dname.textContent = label; dname.style.width = '150px';
+      var dname = document.createElement('span'); dname.className = 'lbl'; dname.innerHTML = PWT_ICON(ic) + '<span>' + label + '</span>';
       var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(getV()); dinp.placeholder = ph;
       dinp.onfocus = function () { dinp.select(); };
       function setDel(c) {
@@ -211,13 +222,13 @@ document.getElementById('copyseg').onclick = async function () {
         setDel(comboOf(e));
       };
       dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
-      var dx = document.createElement('button'); dx.className = 'sec'; dx.textContent = '↺'; dx.title = 'الافتراضي';
+      var dx = document.createElement('button'); dx.className = 'sec'; dx.innerHTML = PWT_ICON('reset'); dx.title = 'الافتراضي';
       dx.onclick = function () { setV(ph); draw(); };
       drow.append(dname, dinp, dx); box.appendChild(drow);
     }
-    extraRow('⌫ مسح حرف', DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
-    extraRow('⧉ نسخ', 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
-    extraRow('⇩ لصق', 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
+    extraRow('del', 'مسح حرف', DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
+    extraRow('copy', 'نسخ', 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
+    extraRow('paste', 'لصق', 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
   }
   draw();
 })();
@@ -281,7 +292,7 @@ document.getElementById('copyseg').onclick = async function () {
   var MAP = {};
   OFFICIAL.forEach(function (n) { MAP[String(n).replace(/\s+/g, ' ').trim().toLowerCase()] = n; });
   var PRESET = {
-    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite' },
     groq: { base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
     openrouter: { base: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
     openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
@@ -303,15 +314,20 @@ document.getElementById('copyseg').onclick = async function () {
     var pr = PRESET[p.provider] || PRESET.gemini;
     bw.hidden = p.provider !== 'custom';
     md.value = p.model || pr.model || '';
+    if (md) md.placeholder = pr.model || '';
     bs.value = p.base || pr.base || '';
     kk.value = p.key || '';
   }
   (async function () {
     var saved = await load();
+    if (saved && saved.provider === 'gemini' && (!saved.model || saved.model === 'gemini-2.5-flash')) {
+      saved.model = 'gemini-3.5-flash-lite';
+      try { chrome.storage.local.set({ ai: saved }); } catch (e) {}
+    }
     var p = saved || { provider: 'gemini' };
     pv.value = p.provider || 'gemini';
     apply(p);
-    if (saved && saved.key) { st.textContent = 'مفتاح محفوظ ✓'; st.className = 'note ok'; }
+    if (saved && saved.key) { st.textContent = 'مفتاح محفوظ'; st.className = 'note ok'; }
   })();
   pv.onchange = function () { apply({ provider: pv.value }); st.textContent = ''; st.className = 'note'; };
   sv.onclick = function () {
@@ -323,7 +339,7 @@ document.getElementById('copyseg').onclick = async function () {
       base: ((bs.value.trim() || pr.base || '')).replace(/\/+$/, '')
     };
     chrome.storage.local.set({ ai: p }, function () {
-      st.textContent = p.key ? 'اتحفظ ✓' : 'اتحفظ، بس المفتاح فاضي';
+      st.textContent = p.key ? 'اتحفظ' : 'اتحفظ، بس المفتاح فاضي';
       st.className = 'note ' + (p.key ? 'ok' : 'err');
     });
   };
@@ -392,7 +408,21 @@ document.getElementById('copyseg').onclick = async function () {
         })
       });
       var raw = await res.text();
-      if (!res.ok) { say('الـ AI رفض (' + res.status + '): ' + norm(raw).slice(0, 170), 'err'); return; }
+      if (!res.ok) {
+        var msg = 'الـ AI رفض (' + res.status + '): ' + norm(raw).slice(0, 170);
+        if (res.status === 404) {
+          var cand = [], re404 = /models\/([A-Za-z0-9._-]+)/g, m4;
+          while ((m4 = re404.exec(raw))) cand.push(m4[1]);
+          var pick = null;
+          for (var ci = 0; ci < cand.length; ci++) { if (cand[ci] !== model) { pick = cand[ci]; break; } }
+          if (pick) {
+            msg = 'الموديل «' + model + '» مش متاح (404). جرّب «' + pick + '» — حطيته في خانة الموديل، دوس حفظ وجرب تاني.';
+            if (md) md.value = pick;
+          }
+        }
+        say(msg, 'err');
+        return;
+      }
       var data = null; try { data = JSON.parse(raw); } catch (e) {}
       var reply = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
       if (!reply) { say('رد غريب من الـ AI: ' + norm(raw).slice(0, 170), 'err'); return; }

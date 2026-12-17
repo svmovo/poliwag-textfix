@@ -346,10 +346,10 @@ if (csBtn) csBtn.onclick = async function () {
   };
   function SYSTEM() {
     return 'You pick topics for one spoken-transcript unit. You receive the unit segments as plain text; there is no audio.\n' +
-      'Choose exactly 3 topics from this fixed list. Use each name exactly as written, character for character:\n' +
+      'Choose between 3 and 9 topics from this fixed list, as many as the unit really supports. Use each name exactly as written, character for character:\n' +
       OFFICIAL.join('; ') + '\n' +
       'Rules:\n' +
-      '1. The three topics must be the ones the unit actually spends the most talking time on. Put the strongest first.\n' +
+      '1. The topics must be the ones the unit actually spends the most talking time on. Put the strongest first. Use more topics when the unit genuinely covers more, never pad to reach a number.\n' +
       '2. For each topic write two or three short plain English lines summarising what the speakers actually say about it. Only what they say. Never invent names, numbers, places or opinions.\n' +
       '3. No markdown, no numbering, no headings. Plain sentences separated by newlines.\n' +
       'Return only this JSON and nothing else:\n' +
@@ -454,16 +454,37 @@ if (csBtn) csBtn.onclick = async function () {
       if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_CLEAN_WARNINGS' }).catch(function () { return null; });
       if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh للصفحة'; m.className = 'note err'; return; }
-      if (r.note && !r.dismissed && !r.merged) { m.textContent = r.note; m.className = 'note'; return; }
+      if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = 'مفيش حاجة ليها Extend أو Merge'; m.className = 'note'; return; }
       var parts = [];
       if (r.extended) parts.push('عملت Extend لـ ' + r.extended);
       if (r.merged) parts.push('ودمجت ' + r.merged);
-      var line = parts.length ? parts.join(' و') : (r.note || 'مفيش حاجة عملتها');
-      if (r.skipped && r.skipped.length) line += ' — سيبته: ' + r.skipped.join('، ');
+      var line = parts.length ? parts.join(' و') : 'مفيش حاجة عملتها';
+      if (r.skipped && r.skipped.length) line += ' — سيبته: ' + r.skipped.length;
+      if (r.failed && r.failed.length) line += ' — فشل: ' + r.failed.length;
       m.textContent = line;
       m.className = 'note ok';
     } catch (e) {
       m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err';
     } finally { b.disabled = false; }
+  };
+})();
+
+// ---- accent fill: one press, only the Accent control (By svmovo, Dec 17)
+(function () {
+  var b = document.getElementById('accentgo'), m = document.getElementById('accentmsg');
+  if (!b) return;
+  b.onclick = async function () {
+    b.disabled = true;
+    try {
+      m.textContent = 'بشغل…'; m.className = 'note';
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
+      if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
+      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_ACCENT' }).catch(function () { return null; });
+      if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh'; m.className = 'note err'; return; }
+      if (r.filled) { m.textContent = 'اتحط Egyptian Arabic في ' + r.filled + ' خانة'; m.className = 'note ok'; return; }
+      var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || 'مش لاقي خانة Accent';
+      m.textContent = 'مسيبتهاش: ' + why; m.className = 'note err';
+    } catch (e) { m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err'; }
+    finally { b.disabled = false; }
   };
 })();

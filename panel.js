@@ -304,13 +304,51 @@
     }
     return null;
   }
-  function fillDescription(doc, topic) {
-    var tas = doc.querySelectorAll('textarea');
-    for (var i = tas.length - 1; i >= 0; i--) {
+  function taList(doc) { return [].slice.call(doc.querySelectorAll('textarea')); }
+  function fireMouse(el) {
+    var win = el.ownerDocument.defaultView || window;
+    var r = el.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, view: win, button: 0, buttons: 1,
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (tp) {
+      var ev;
+      try { ev = (tp.indexOf('pointer') === 0 && win.PointerEvent) ? new win.PointerEvent(tp, o) : new win.MouseEvent(tp, o); }
+      catch (e) { try { ev = new win.MouseEvent(tp.replace('pointer', 'mouse'), o); } catch (e2) { return; } }
+      el.dispatchEvent(ev);
+    });
+  }
+  function keyOn(el, name, code, num) {
+    var win = el.ownerDocument.defaultView || window;
+    ['keydown', 'keypress', 'keyup'].forEach(function (tp) {
+      var ev;
+      try { ev = new win.KeyboardEvent(tp, { bubbles: true, cancelable: true, key: name, code: code, view: win }); }
+      catch (e) { return; }
+      try { Object.defineProperty(ev, 'keyCode', { get: function () { return num; } }); Object.defineProperty(ev, 'which', { get: function () { return num; } }); } catch (e2) {}
+      el.dispatchEvent(ev);
+    });
+  }
+  function fillDesc(doc, topic, before) {
+    var tas = taList(doc), cand = null, i;
+    for (i = 0; i < tas.length; i++) {
       var t = tas[i];
       if (t.disabled || t.readOnly) continue;
-      var near = (t.getAttribute('placeholder') || '') + ' ' + (t.getAttribute('aria-label') || '');
-      if (/topic|description|وصف/i.test(near) || !t.value) { setVal(t, topic.desc || ''); return true; }
+      var near = (t.getAttribute('placeholder') || '') + ' ' + (t.getAttribute('aria-label') || '') + ' ' + (t.name || '');
+      if (/topic|description|notes|وصف/i.test(near)) cand = t;
+    }
+    if (!cand) for (i = tas.length - 1; i >= 0; i--) { if (tas[i].disabled || tas[i].readOnly) continue; if (!String(tas[i].value || '').trim()) { cand = tas[i]; break; } }
+    if (!cand && tas.length > before) cand = tas[tas.length - 1];
+    if (!cand) return false;
+    setVal(cand, topic.desc || '');
+    return String(cand.value || '').trim() === String(topic.desc || '').trim();
+  }
+  async function waitLanded(doc, key, tas0) {
+    for (var i = 0; i < 12; i++) {
+      await sleep(140);
+      var pk = findPicker();
+      if (!pk) return true;
+      if (!String(pk.el.value || '').trim()) return true;
+      if (!findOption(doc, key)) return true;
+      if (taList(doc).length > tas0) return true;
     }
     return false;
   }
@@ -322,17 +360,30 @@
       var pick = findPicker();
       if (!pick) { out.failed = { name: t.name, reason: 'مش لاقي خانة Choose or search في الصفحة' }; return out; }
       var key = topicKey(t.name);
-      pick.el.focus();
+      var tas0 = taList(pick.doc).length;
+      try { pick.el.focus(); pick.el.click(); } catch (e) {}
       setVal(pick.el, '');
-      await sleep(120);
+      await sleep(150);
       setVal(pick.el, t.name);
       var row = null;
-      for (var w = 0; w < 14 && !row; w++) { await sleep(130); row = findOption(pick.doc, key); }
-      if (!row) { out.failed = { name: t.name, reason: 'مفيش صف في اللستة مطابق للاسم (' + key + ')' }; return out; }
-      row.click();
-      await sleep(350);
-      var desc = fillDescription(pick.doc, t);
-      out.ok.push({ name: t.name, desc: desc });
+      for (var w = 0; w < 20 && !row; w++) { await sleep(120); row = findOption(pick.doc, key); }
+      if (!row) { out.failed = { name: t.name, reason: 'اللستة ما ظهرش فيها صف مطابق لـ ' + key }; return out; }
+      try { row.scrollIntoView({ block: 'center' }); } catch (e) {}
+      fireMouse(row);
+      var landed = await waitLanded(pick.doc, key, tas0);
+      if (!landed) {
+        var pk2 = findPicker();
+        if (pk2) {
+          try { pk2.el.focus(); } catch (e) {}
+          keyOn(pk2.el, 'ArrowDown', 'ArrowDown', 40);
+          await sleep(220);
+          keyOn(pk2.el, 'Enter', 'Enter', 13);
+          landed = await waitLanded(pick.doc, key, tas0);
+        }
+      }
+      if (!landed) { out.failed = { name: t.name, reason: 'الصف ظهر بس الضغط ما اتحطش (جرّبت ماوس و Enter)' }; return out; }
+      await sleep(260);
+      out.ok.push({ name: t.name, desc: fillDesc(pick.doc, t, tas0) });
     }
     return out;
   }

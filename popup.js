@@ -225,27 +225,3 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
   draw();
 })();
 
-// ---- PII names ----
-(async function () {
-  var DEFN = ['محمد','أحمد','محمود','مصطفى','إبراهيم','يوسف','عمر','علي','حسن','حسين','خالد','طارق','سامي','هشام','عمرو','كريم','شريف','وليد','ياسر','رفاعي','عبد الله','عبد الرحمن','مينا','بيشوي','مريم','فاطمة','عائشة','نور','سارة','هدى','منى','إيمان','دينا','ياسمين','شيماء','رنا','نهى','أمل','سلمى','مروة','هبة','ندى','رانيا','دعاء','آية','إسراء','هند','نجلاء','صفاء','وفاء','عبير','سعاد','ليلى','هالة','غادة'];
-  var on = document.getElementById('piion'), br = document.getElementById('piibrace'), ta = document.getElementById('piinames'), ms = document.getElementById('piimsg');
-  if (!on) return;
-  var s = await chrome.storage.local.get({ piiOn: false, piiNames: null, piiStyle: 'brace' });
-  var names = Array.isArray(s.piiNames) && s.piiNames.length ? s.piiNames : DEFN.slice();
-  on.checked = !!s.piiOn;
-  br.checked = s.piiStyle !== 'tag';
-  ta.value = names.join('\n');
-  function parseNames(v) {
-    return String(v || '').split(/[\n,،]+/).map(function (x) { return x.trim(); }).filter(Boolean);
-  }
-  function apply() {
-    var list = parseNames(ta.value);
-    var cfg = { on: on.checked, names: list, style: br.checked ? 'brace' : 'tag' };
-    chrome.storage.local.set({ piiOn: cfg.on, piiNames: list, piiStyle: cfg.style });
-    if (typeof setPII === 'function') setPII(cfg);
-    ms.textContent = 'اتحفظ (' + list.length + ' اسم)';
-    setTimeout(function () { ms.textContent = ''; }, 1500);
-  }
-  on.onchange = apply; br.onchange = apply; ta.onchange = apply;
-  if (typeof setPII === 'function') setPII({ on: on.checked, names: names, style: s.piiStyle });
-})();

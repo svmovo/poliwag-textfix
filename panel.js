@@ -427,8 +427,22 @@
     });
     return out;
   }
+  function sideOf(rowText) {
+    var t = String(rowText || '').toLowerCase();
+    if (/at the (start|beginning)|before the segment|starts? with silence|silence (at|in) the (start|beginning)|leading silence|missing audio (at|in) the (start|beginning)|gap before/i.test(t)) return 'back';
+    if (/at the end|after the segment|ends? with silence|trailing silence|silence (at|in) the end|gap after|missing audio (at|in) the end/i.test(t)) return 'forward';
+    return '';
+  }
+  function rowOf(btn) {
+    var n = btn;
+    for (var i = 0; i < 4 && n && n.parentElement; i++) {
+      if (n.querySelectorAll('button, [role="button"]').length > 1) return n;
+      n = n.parentElement;
+    }
+    return n;
+  }
   async function cleanWarnings() {
-    var out = { dismissed: 0, merged: 0, note: '' };
+    var out = { extended: 0, merged: 0, skipped: [], sides: [] };
     for (var r1 = 0; r1 < 40; r1++) {
       var mg = buttonsMatching('Merge').filter(inSplitRow);
       if (!mg.length) break;
@@ -436,33 +450,37 @@
       out.merged++;
       await sleep(500);
     }
-    out.fixed = 0;
-    for (var r2 = 0; r2 < 90; r2++) {
-      var ds = buttonsMatching('Dismiss').filter(function (b) { return bgYellow(b) && !inSplitRow(b); });
-      if (!ds.length) break;
-      var row = ds[0].parentElement;
-      for (var up = 0; up < 4 && row && row.parentElement; up++) {
-        if (row.querySelectorAll('button, [role="button"]').length > 3) break;
-        row = row.parentElement;
+    for (var r2 = 0; r2 < 60; r2++) {
+      var back = buttonsMatching('Extend back').filter(function (b) { return !inSplitRow(b); });
+      var fwd = buttonsMatching('Extend forward').filter(function (b) { return !inSplitRow(b); });
+      var plain = buttonsMatching('Extend').filter(function (b) { return !inSplitRow(b); });
+      if (!back.length && !fwd.length && !plain.length) break;
+      var target = null, side = '';
+      if (back.length || fwd.length) {
+        var bt = rowOf(back[0] || fwd[0]);
+        var rt = norm(bt && bt.textContent);
+        side = sideOf(rt);
+        if (side === 'back' && back.length) target = back[0];
+        else if (side === 'forward' && fwd.length) target = fwd[0];
+        else if (fwd.length) { target = fwd[0]; side = 'forward'; }
+        else { target = back[0]; side = 'back'; }
+      } else if (plain.length) {
+        target = plain[0]; side = 'extend';
       }
-      var fix = null;
-      if (row) {
-        var cands = row.querySelectorAll('button, [role="button"]');
-        var want = [/^extend$/i, /^extend end$/i, /^extend start$/i, /^trim$/i, /^trim end$/i, /^trim start$/i];
-        for (var w = 0; w < want.length && !fix; w++) {
-          for (var k = 0; k < cands.length; k++) {
-            var t = norm(cands[k].textContent);
-            if (isSubmit(t)) continue;
-            if (want[w].test(t)) { fix = cands[k]; break; }
-          }
-        }
-      }
-      if (fix) { fix.click(); out.fixed++; await sleep(700); continue; }
-      ds[0].click();
-      out.dismissed++;
-      await sleep(420);
+      if (!target) break;
+      target.click();
+      out.extended++;
+      out.sides.push(side);
+      await sleep(650);
     }
-    out.note = (out.dismissed || out.merged || out.fixed) ? '' : 'مفيش تحذيرات أقدر أعملها';
+    var skipLabels = [];
+    ['Dismiss', 'Not speech', 'Trim', 'Extend back', 'Extend forward', 'Extend'].forEach(function (lb) {
+      if (lb === 'Extend back' || lb === 'Extend forward' || lb === 'Extend') return;
+      var n = buttonsMatching(lb).filter(function (b) { return !inSplitRow(b); }).length;
+      if (n) skipLabels.push(lb + ' ×' + n);
+    });
+    out.skipped = skipLabels;
+    out.note = (out.extended || out.merged) ? '' : 'مفيش حاجة ليها Extend أو Merge';
     return out;
   }
   try {

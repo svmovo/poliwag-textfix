@@ -1,3 +1,151 @@
+// By svmovo - Poliwag warnings cleanup and accent fill. Row-local only, never Submit.
+(function (root) {
+  function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function txt(el) { return norm(el && el.textContent); }
+  var SUBMIT = /submit|إرسال|ارسال/i;
+  var ACTIONS = ['Merge', 'Extend back', 'Extend forward', 'Extend'];
+
+  function buttons(scope) {
+    var out = [], list = scope.querySelectorAll('button, [role="button"]');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (SUBMIT.test(txt(b))) continue;
+      if (b.disabled) continue;
+      out.push(b);
+    }
+    return out;
+  }
+  function rowOf(btn) {
+    var n = btn.parentElement, best = null;
+    for (var i = 0; i < 5 && n; i++, n = n.parentElement) {
+      if (buttons(n).length >= 2) { best = n; break; }
+    }
+    return best || btn.parentElement;
+  }
+  function sideOf(text) {
+    var t = String(text || '').toLowerCase();
+    if (/at the (start|beginning)|before the segment|starts? with silence|silence (at|in) the (start|beginning)|leading silence|missing audio (at|in) the (start|beginning)|gap before/.test(t)) return 'back';
+    if (/at the end|after the segment|ends? with silence|trailing silence|silence (at|in) the end|gap after|missing audio (at|in) the end/.test(t)) return 'forward';
+    return '';
+  }
+  function classify(row) {
+    var t = txt(row);
+    if (/same[\s-]*speaker splits? closer than 2/i.test(t)) return { kind: 'merge' };
+    var bs = buttons(row), hasBack = false, hasFwd = false, plain = false;
+    for (var i = 0; i < bs.length; i++) {
+      var l = norm(bs[i].textContent);
+      if (l === 'Extend back') hasBack = true;
+      else if (l === 'Extend forward') hasFwd = true;
+      else if (l === 'Extend') plain = true;
+    }
+    if (hasBack || hasFwd) {
+      var side = sideOf(t);
+      if (!side) return { kind: '', reason: 'الناحية مش واضحة من نص الصف' };
+      if (side === 'back' && hasBack) return { kind: 'back' };
+      if (side === 'forward' && hasFwd) return { kind: 'forward' };
+      return { kind: '', reason: 'الصف بيقول ناحية مش موجودة كزرار' };
+    }
+    if (plain) return { kind: 'extend' };
+    return { kind: '', reason: 'مفيش Extend ولا Merge في الصف' };
+  }
+  function plan(doc) {
+    var bs = buttons(doc), seen = [], items = [];
+    for (var i = 0; i < bs.length; i++) {
+      if (ACTIONS.indexOf(norm(bs[i].textContent)) < 0) continue;
+      var row = rowOf(bs[i]);
+      if (!row || seen.indexOf(row) >= 0) continue;
+      seen.push(row);
+      var c = classify(row);
+      items.push({ row: row, kind: c.kind, reason: c.reason || '', text: txt(row).slice(0, 90) });
+    }
+    return items;
+  }
+  function pick(row, kind) {
+    var bs = buttons(row), want = kind === 'merge' ? 'Merge' : kind === 'back' ? 'Extend back' : kind === 'forward' ? 'Extend forward' : 'Extend';
+    for (var i = 0; i < bs.length; i++) if (norm(bs[i].textContent) === want) return bs[i];
+    return null;
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  async function run(doc) {
+    var out = { merged: 0, extended: 0, skipped: [], failed: [] };
+    var items = plan(doc);
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it.kind) { out.skipped.push(it.reason + ' — ' + it.text); continue; }
+      var btn = pick(it.row, it.kind);
+      if (!btn) { out.skipped.push('الزرار اختفى — ' + it.text); continue; }
+      var before = txt(it.row);
+      btn.click();
+      var changed = false;
+      for (var w = 0; w < 14 && !changed; w++) {
+        await sleep(120);
+        changed = !it.row.isConnected || txt(it.row) !== before;
+      }
+      if (!changed) { out.failed.push('الضغطة ما اتأثرتش — ' + it.text); continue; }
+      if (it.kind === 'merge') out.merged++; else out.extended++;
+    }
+    return out;
+  }
+  // ---- accent fill: only the control whose label says Accent
+  function labelText(el) {
+    var t = (el.getAttribute && (el.getAttribute('aria-label') || '')) + ' ' + (el.getAttribute && (el.getAttribute('placeholder') || '')) + ' ' + (el.name || '');
+    var doc = el.ownerDocument;
+    if (el.id) { var l = doc.querySelector('label[for="' + el.id + '"]'); if (l) t += ' ' + l.textContent; }
+    var wrap = el.closest ? el.closest('label') : null; if (wrap) t += ' ' + wrap.textContent;
+    var prev = el.previousElementSibling; if (prev) t += ' ' + prev.textContent;
+    var par = el.parentElement; if (par) t += ' ' + String(par.textContent || '').slice(0, 140);
+    return norm(t);
+  }
+  var ACCENT = /accent|لهجة/i;
+  var WANT = /^egyptian arabic/i;
+  async function fillAccent(doc) {
+    var out = { filled: 0, skipped: [], failed: [] };
+    var all = doc.querySelectorAll('select, input, [role="combobox"], [role="button"]'), done = [];
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (done.indexOf(el) >= 0) continue;
+      if (!ACCENT.test(labelText(el))) continue;
+      if (norm(el.textContent) === 'Accent' || /^accent$/i.test(norm(el.textContent))) continue;
+      done.push(el);
+      var win = el.ownerDocument.defaultView || root;
+      if (el.tagName === 'SELECT') {
+        var opt = null, os = el.options || [];
+        for (var j = 0; j < os.length; j++) if (WANT.test(norm(os[j].textContent))) { opt = os[j]; break; }
+        if (!opt) { out.skipped.push('مفيش اختيار Egyptian Arabic في اللستة'); continue; }
+        el.value = opt.value;
+        el.dispatchEvent(new win.Event('input', { bubbles: true }));
+        el.dispatchEvent(new win.Event('change', { bubbles: true }));
+        if (WANT.test(norm(el.options[el.selectedIndex] && el.options[el.selectedIndex].textContent))) out.filled++;
+        else out.failed.push('الاختيار ما ثبتش');
+        continue;
+      }
+      if (el.tagName === 'INPUT') {
+        var proto = win.HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, 'Egyptian Arabic');
+        el.dispatchEvent(new win.Event('input', { bubbles: true }));
+        el.dispatchEvent(new win.Event('change', { bubbles: true }));
+        if (WANT.test(norm(el.value))) out.filled++;
+        else out.failed.push('الكتابة ما ثبتتش');
+        continue;
+      }
+      try { el.click(); } catch (e) {}
+      var chosen = null;
+      for (var w = 0; w < 10 && !chosen; w++) {
+        await sleep(120);
+        var opts = doc.querySelectorAll('[role="option"], li, [data-value]');
+        for (var k = 0; k < opts.length; k++) if (WANT.test(norm(opts[k].textContent)) && norm(opts[k].textContent).length < 40) { chosen = opts[k]; break; }
+      }
+      if (!chosen) { out.skipped.push('اللستة ما ظهرش فيها Egyptian Arabic'); continue; }
+      chosen.click();
+      await sleep(200);
+      if (WANT.test(norm(el.value || el.textContent || ''))) out.filled++;
+      else out.failed.push('الاختيار ما ثبتش');
+    }
+    return out;
+  }
+  root.PWT_MAINT = { plan: plan, run: run, fillAccent: fillAccent, _side: sideOf, _classify: classify };
+})(typeof window !== 'undefined' ? window : this);
+
 // By svmovo - Poliwag Text Fix: segment panel (N, Fix, Replace). No AI, only the fixed rules.
 (function () {
   if (window.__pwPanel) return;
@@ -427,66 +575,22 @@
     });
     return out;
   }
-  function sideOf(rowText) {
-    var t = String(rowText || '').toLowerCase();
-    if (/at the (start|beginning)|before the segment|starts? with silence|silence (at|in) the (start|beginning)|leading silence|missing audio (at|in) the (start|beginning)|gap before/i.test(t)) return 'back';
-    if (/at the end|after the segment|ends? with silence|trailing silence|silence (at|in) the end|gap after|missing audio (at|in) the end/i.test(t)) return 'forward';
-    return '';
-  }
-  function rowOf(btn) {
-    var n = btn;
-    for (var i = 0; i < 4 && n && n.parentElement; i++) {
-      if (n.querySelectorAll('button, [role="button"]').length > 1) return n;
-      n = n.parentElement;
-    }
-    return n;
-  }
   async function cleanWarnings() {
-    var out = { extended: 0, merged: 0, skipped: [], sides: [] };
-    for (var r1 = 0; r1 < 40; r1++) {
-      var mg = buttonsMatching('Merge').filter(inSplitRow);
-      if (!mg.length) break;
-      mg[0].click();
-      out.merged++;
-      await sleep(500);
-    }
-    for (var r2 = 0; r2 < 60; r2++) {
-      var back = buttonsMatching('Extend back').filter(function (b) { return !inSplitRow(b); });
-      var fwd = buttonsMatching('Extend forward').filter(function (b) { return !inSplitRow(b); });
-      var plain = buttonsMatching('Extend').filter(function (b) { return !inSplitRow(b); });
-      if (!back.length && !fwd.length && !plain.length) break;
-      var target = null, side = '';
-      if (back.length || fwd.length) {
-        var bt = rowOf(back[0] || fwd[0]);
-        var rt = norm(bt && bt.textContent);
-        side = sideOf(rt);
-        if (side === 'back' && back.length) target = back[0];
-        else if (side === 'forward' && fwd.length) target = fwd[0];
-        else if (fwd.length) { target = fwd[0]; side = 'forward'; }
-        else { target = back[0]; side = 'back'; }
-      } else if (plain.length) {
-        target = plain[0]; side = 'extend';
-      }
-      if (!target) break;
-      target.click();
-      out.extended++;
-      out.sides.push(side);
-      await sleep(650);
-    }
-    var skipLabels = [];
-    ['Dismiss', 'Not speech', 'Trim', 'Extend back', 'Extend forward', 'Extend'].forEach(function (lb) {
-      if (lb === 'Extend back' || lb === 'Extend forward' || lb === 'Extend') return;
-      var n = buttonsMatching(lb).filter(function (b) { return !inSplitRow(b); }).length;
-      if (n) skipLabels.push(lb + ' ×' + n);
-    });
-    out.skipped = skipLabels;
-    out.note = (out.extended || out.merged) ? '' : 'مفيش حاجة ليها Extend أو Merge';
-    return out;
+    if (!window.PWT_MAINT) return { merged: 0, extended: 0, skipped: [], failed: ['cleanup.js مش محمّل'] };
+    return await window.PWT_MAINT.run(document);
   }
   try {
     chrome.runtime.onMessage.addListener(function (m, snd, send) {
       if (!m || m.type !== 'PWT_CLEAN_WARNINGS') return;
       cleanWarnings().then(function (r) { send(r); }, function (e) { send({ dismissed: 0, merged: 0, note: 'مقدرتش: ' + String(e && e.message || e) }); });
+      return true;
+    });
+  } catch (e) {}
+  try {
+    chrome.runtime.onMessage.addListener(function (m, snd, send) {
+      if (!m || m.type !== 'PWT_ACCENT') return;
+      var p = window.PWT_MAINT ? window.PWT_MAINT.fillAccent(document) : Promise.resolve({ filled: 0, skipped: ['cleanup.js مش محمّل'], failed: [] });
+      p.then(function (r) { send(r); }, function (e) { send({ filled: 0, skipped: [], failed: [String(e && e.message || e)] }); });
       return true;
     });
   } catch (e) {}

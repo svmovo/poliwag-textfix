@@ -61,7 +61,7 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
 
 // ---- keyboard shortcuts per channel
 (async function () {
-  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', '', ''], stopOthers: true, keysAll: ['Digit4', ''] };
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''] };
   var s = await chrome.storage.local.get(DEF);
   if (/^Digit1,Digit2,(Digit3,Digit4|Digit3,|,)$/.test(s.keysMap.join())) s.keysMap = DEF.keysMap.slice();
   var box = document.getElementById('keyrows');
@@ -71,7 +71,7 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
   function put(i, c) { if (i >= 4) s.keysAll[i - 4] = c; else s.keysMap[i] = c; }
   function draw() {
     box.innerHTML = '';
-    [0, 1, 4].forEach(function (i) {
+    [0, 1, 2, 4].forEach(function (i) {
       var row = document.createElement('div'); row.className = 'krow';
       var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (تشغيل القناتين)' : 'قناة ' + i;
       var b = document.createElement('button'); b.className = 'sec kbtn'; b.textContent = label(get(i));
@@ -107,10 +107,13 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
   var DEF = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
   var TAGS = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
   var DELDEF = 'Alt+Digit6';
-  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF });
+  var COPYDEF = 'Alt+Digit7', PASTEDEF = 'Alt+Digit8';
+  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF });
   var keys = DEF.slice();
   if (Array.isArray(s.tagKeys)) for (var z = 0; z < s.tagKeys.length && z < DEF.length; z++) if (s.tagKeys[z]) keys[z] = s.tagKeys[z];
   var del = (typeof s.delKey === 'string' && s.delKey) ? s.delKey : DELDEF;
+  var copyK = (typeof s.copyKey === 'string' && s.copyKey) ? s.copyKey : COPYDEF;
+  var pasteK = (typeof s.pasteKey === 'string' && s.pasteKey) ? s.pasteKey : PASTEDEF;
   var audio = [].concat(s.keysMap || [], s.keysAll || []).filter(Boolean);
   var box = document.getElementById('tagrows'), err = document.getElementById('tagerr');
   if (!box) return;
@@ -191,27 +194,58 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
       };
       row.append(name, inp, x); box.appendChild(row);
     });
-    // the delete shortcut sits in the same alt list
-    var drow = document.createElement('div'); drow.className = 'krow';
-    var dname = document.createElement('span'); dname.textContent = '⌫ مسح حرف'; dname.style.width = '150px';
-    var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(del); dinp.placeholder = 'Alt+6';
-    dinp.onfocus = function () { dinp.select(); };
-    function setDel(c) {
-      var m = problem(c);
-      if (!m && keys.indexOf(c) >= 0) m = 'الاختصار ده مستعمل لتاج';
-      if (m) { err.textContent = m + ' — رجعته زي ما كان'; draw(); return; }
-      del = c; err.textContent = ''; chrome.storage.local.set({ delKey: del }); draw();
+    // delete / copy / paste sit in the same alt list
+    function extraRow(label, ph, getV, setV) {
+      var drow = document.createElement('div'); drow.className = 'krow';
+      var dname = document.createElement('span'); dname.textContent = label; dname.style.width = '150px';
+      var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(getV()); dinp.placeholder = ph;
+      dinp.onfocus = function () { dinp.select(); };
+      function setDel(c) {
+        var m = problem(c);
+        if (!m && keys.indexOf(c) >= 0) m = 'الاختصار ده مستعمل لتاج';
+        if (!m && (c === del || c === copyK || c === pasteK) && c !== getV()) m = 'الاختصار ده مستعمل لاختصار تاني';
+        if (m) { err.textContent = m + ' — رجعته زي ما كان'; draw(); return; }
+        setV(c); err.textContent = ''; draw();
+      }
+      dinp.onkeydown = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.code === 'Escape') { draw(); return; }
+        if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return;
+        setDel(comboOf(e));
+      };
+      dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
+      var dx = document.createElement('button'); dx.className = 'sec'; dx.textContent = '↺'; dx.title = 'الافتراضي';
+      dx.onclick = function () { setV(ph); draw(); };
+      drow.append(dname, dinp, dx); box.appendChild(drow);
     }
-    dinp.onkeydown = function (e) {
-      e.preventDefault(); e.stopPropagation();
-      if (e.code === 'Escape') { draw(); return; }
-      if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return;
-      setDel(comboOf(e));
-    };
-    dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
-    var dx = document.createElement('button'); dx.className = 'sec'; dx.textContent = '↺'; dx.title = 'الافتراضي';
-    dx.onclick = function () { del = DELDEF; chrome.storage.local.set({ delKey: del }); draw(); };
-    drow.append(dname, dinp, dx); box.appendChild(drow);
+    extraRow('⌫ مسح حرف', DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
+    extraRow('⧉ نسخ', 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
+    extraRow('⇩ لصق', 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
   }
   draw();
+})();
+
+// ---- PII names ----
+(async function () {
+  var DEFN = ['محمد','أحمد','محمود','مصطفى','إبراهيم','يوسف','عمر','علي','حسن','حسين','خالد','طارق','سامي','هشام','عمرو','كريم','شريف','وليد','ياسر','رفاعي','عبد الله','عبد الرحمن','مينا','بيشوي','مريم','فاطمة','عائشة','نور','سارة','هدى','منى','إيمان','دينا','ياسمين','شيماء','رنا','نهى','أمل','سلمى','مروة','هبة','ندى','رانيا','دعاء','آية','إسراء','هند','نجلاء','صفاء','وفاء','عبير','سعاد','ليلى','هالة','غادة'];
+  var on = document.getElementById('piion'), br = document.getElementById('piibrace'), ta = document.getElementById('piinames'), ms = document.getElementById('piimsg');
+  if (!on) return;
+  var s = await chrome.storage.local.get({ piiOn: false, piiNames: null, piiStyle: 'brace' });
+  var names = Array.isArray(s.piiNames) && s.piiNames.length ? s.piiNames : DEFN.slice();
+  on.checked = !!s.piiOn;
+  br.checked = s.piiStyle !== 'tag';
+  ta.value = names.join('\n');
+  function parseNames(v) {
+    return String(v || '').split(/[\n,،]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+  function apply() {
+    var list = parseNames(ta.value);
+    var cfg = { on: on.checked, names: list, style: br.checked ? 'brace' : 'tag' };
+    chrome.storage.local.set({ piiOn: cfg.on, piiNames: list, piiStyle: cfg.style });
+    if (typeof setPII === 'function') setPII(cfg);
+    ms.textContent = 'اتحفظ (' + list.length + ' اسم)';
+    setTimeout(function () { ms.textContent = ''; }, 1500);
+  }
+  on.onchange = apply; br.onchange = apply; ta.onchange = apply;
+  if (typeof setPII === 'function') setPII({ on: on.checked, names: names, style: s.piiStyle });
 })();

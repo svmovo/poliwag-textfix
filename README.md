@@ -79,3 +79,8 @@ Also in v1.17.0: copy (Alt+7) and paste (Alt+8) shortcuts in the same alt list, 
 ## v1.18.0
 New popup: aurora glass (dark teal and violet, frosted cards, mint accent), with Activate as the main button. The paste box and the corrected-text box are gone; نسخ now copies the segment you are standing on straight from the page. By svmovo
 
+## v1.19.0
+Topics card in the popup: paste the topic block, press Insert, and it fills Maven's topic picker for you — it types each name, waits for the list, clicks the row whose snake_case key matches the official topic, and writes the description if a description box appears. It stops at the first topic it cannot match and tells you which one and why, and "نسخ فقط" copies the block to paste by hand. The نسخ button goes back to copying the corrected text of the segment you are on (not the raw segment), with no visible panel.
+
+Add Topics: reads the whole unit transcript text from the page (text only, never audio), sends it to an OpenAI-compatible AI endpoint (Gemini by default; Groq, OpenRouter and OpenAI also work) and inserts three topics from the official 68 into Maven's picker itself, with the description where the page takes one. The API key, model and base URL live in the popup's AI settings, stored on the machine in browser storage. Without a key the paste box and Insert still work. By svmovo
+

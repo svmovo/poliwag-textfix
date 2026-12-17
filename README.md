@@ -76,3 +76,6 @@ Also in v1.17.0: copy (Alt+7) and paste (Alt+8) shortcuts in the same alt list, 
 ## v1.17.1
 مئة and مائة become مية, including behind ال / بال / وال: المئة -> المية، بالمئة -> بالميّة -> بالميّة becomes بالمية، وخمسين بالمئة -> خمسين بالمية. By svmovo
 
+## v1.18.0
+New popup: aurora glass (dark teal and violet, frosted cards, mint accent), with Activate as the main button. The paste box and the corrected-text box are gone; نسخ now copies the segment you are standing on straight from the page. By svmovo
+

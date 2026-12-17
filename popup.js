@@ -442,6 +442,45 @@ if (csBtn) csBtn.onclick = async function () {
   };
 })();
 
+
+// run a maintenance job in every frame (the editor lives in an about:srcdoc iframe) and sum the results
+async function pwtRunAllFrames(tabId, kind) {
+  await chrome.scripting.executeScript({
+    target: { tabId: tabId, allFrames: true },
+    func: function (k) {
+      if (!window.PWT_MAINT) return false;
+      window.__pwtState = { done: false };
+      var p = (k === 'clean') ? window.PWT_MAINT.run(document) : window.PWT_MAINT.fillAccent(document);
+      p.then(function (r) { window.__pwtState = { done: true, r: r }; }, function (e) { window.__pwtState = { done: true, r: { error: String((e && e.message) || e) } }; });
+      return true;
+    },
+    args: [kind]
+  });
+  var states = [], tries = 0;
+  while (tries++ < 40) {
+    await new Promise(function (r) { setTimeout(r, 300); });
+    var res = await chrome.scripting.executeScript({
+      target: { tabId: tabId, allFrames: true },
+      func: function () { return window.__pwtState || null; }
+    });
+    states = (res || []).map(function (x) { return x && x.result; }).filter(function (v) { return v && typeof v === 'object'; });
+    if (!states.length) continue;
+    var allDone = states.every(function (v) { return v.done; });
+    if (allDone) break;
+  }
+  var out = { merged: 0, extended: 0, filled: 0, skipped: [], failed: [], frames: states.length };
+  states.forEach(function (st) {
+    var r = st.r || {};
+    if (r.error) out.failed.push(r.error);
+    out.merged += r.merged || 0;
+    out.extended += r.extended || 0;
+    out.filled += r.filled || 0;
+    if (r.skipped) out.skipped = out.skipped.concat(r.skipped);
+    if (r.failed) out.failed = out.failed.concat(r.failed);
+  });
+  return out;
+}
+
 // ---- clean warnings: one press, dismiss yellows and merge the <2s same-speaker splits (By svmovo, Dec 17)
 (function () {
   var b = document.getElementById('cleanw'), m = document.getElementById('cleanmsg');
@@ -452,8 +491,8 @@ if (csBtn) csBtn.onclick = async function () {
       m.textContent = 'بشتغل…'; m.className = 'note';
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
       if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
-      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_CLEAN_WARNINGS' }).catch(function () { return null; });
-      if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh للصفحة'; m.className = 'note err'; return; }
+      var r = await pwtRunAllFrames(tab.id, 'clean');
+      if (!r || !r.frames) { m.textContent = 'مفيش فريم مستجيب — اعمل refresh للصفحة'; m.className = 'note err'; return; }
       if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = 'مفيش حاجة ليها Extend أو Merge'; m.className = 'note'; return; }
       var parts = [];
       if (r.extended) parts.push('عملت Extend لـ ' + r.extended);
@@ -479,8 +518,8 @@ if (csBtn) csBtn.onclick = async function () {
       m.textContent = 'بشغل…'; m.className = 'note';
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
       if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
-      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_ACCENT' }).catch(function () { return null; });
-      if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh'; m.className = 'note err'; return; }
+      var r = await pwtRunAllFrames(tab.id, 'accent');
+      if (!r || !r.frames) { m.textContent = 'مفيش فريم مستجيب — اعمل refresh'; m.className = 'note err'; return; }
       if (r.filled) { m.textContent = 'اتحط Egyptian Arabic في ' + r.filled + ' خانة'; m.className = 'note ok'; return; }
       var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || 'مش لاقي خانة Accent';
       m.textContent = 'مسيبتهاش: ' + why; m.className = 'note err';

@@ -12,7 +12,8 @@ var PWT_ICON = function (name) {
 var msg = document.getElementById('msg');
 function flash(t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 2200); }
 // copies the corrected text of the segment he is standing on, from the page (By svmovo, Dec 17)
-document.getElementById('copyseg').onclick = async function () {
+var csBtn = document.getElementById('copyseg');
+if (csBtn) csBtn.onclick = async function () {
   try {
     var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     var tab = tabs[0];

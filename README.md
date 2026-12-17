@@ -91,3 +91,9 @@ Quiet look in Maven's own palette: dark navy page, slate-blue glass cards, white
 One button, «نضّف التحذيرات»: it applies only real fixes — Extend back or Extend forward (picked by where the gap sits) and Merge on same-speaker splits closer than 2 seconds. It never presses Dismiss, Not speech or Submit, and it reports what it did and what it left alone. By svmovo
 Two more word rules: ايفون / أيفون / إيفون become iPhone, and سامسونج / سامسونغ become Samsung, with the Arabic article dropped as usual. By svmovo
 
+## v1.19.3
+- Three word rules: ترند → trend, إنستجرام / أنستجرام / إنستقرام / أنستقرام → Instagram, and مجهزة لي → مجهزالي (also رايحة لي → رايحالي).
+- Topics: 3 to 9, as many as the unit really supports, strongest first.
+- Warnings cleanup rebuilt: it reads each warning's own row, uses only the buttons inside that row, picks the side from that row's text, skips a row whose side it cannot read, and checks the row changed before moving on. No Dismiss, no Not speech, no Trim, no Submit.
+- New «Egyptian Arabic» button: fills only the Accent control in Speaker Metadata, reads it back, and says so if the option is not there. By svmovo
+

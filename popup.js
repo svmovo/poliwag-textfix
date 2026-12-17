@@ -456,10 +456,11 @@ if (csBtn) csBtn.onclick = async function () {
       if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh للصفحة'; m.className = 'note err'; return; }
       if (r.note && !r.dismissed && !r.merged) { m.textContent = r.note; m.className = 'note'; return; }
       var parts = [];
-      if (r.fixed) parts.push('صلّحت ' + r.fixed);
-      if (r.dismissed) parts.push('دست ' + r.dismissed);
+      if (r.extended) parts.push('عملت Extend لـ ' + r.extended);
       if (r.merged) parts.push('ودمجت ' + r.merged);
-      m.textContent = parts.join(' و');
+      var line = parts.length ? parts.join(' و') : (r.note || 'مفيش حاجة عملتها');
+      if (r.skipped && r.skipped.length) line += ' — سيبته: ' + r.skipped.join('، ');
+      m.textContent = line;
       m.className = 'note ok';
     } catch (e) {
       m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err';

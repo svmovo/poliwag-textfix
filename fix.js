@@ -278,6 +278,7 @@
     'ويك اند': 'weekend',
     'واتس اب': 'WhatsApp',
     'تيك توك': 'TikTok',
+    'ايفون': 'iPhone', 'أيفون': 'iPhone', 'إيفون': 'iPhone', 'سامسونج': 'Samsung', 'سامسونغ': 'Samsung',
     'فيس بوك': 'Facebook',
     'تليجرام': 'Telegram',
     'تليقرام': 'Telegram',

@@ -100,3 +100,6 @@ Two more word rules: ايفون / أيفون / إيفون become iPhone, and س�
 ## v1.19.4
 Cleanup rebuilt against the real Maven warnings: it matches the labels the page actually uses — Extend start, Extend end, Extend Forward, Extend Back, Merge — case-insensitively and only inside the warning's own row. The side comes from the row text («at the start» / «at the end», «starts right after» / «ends right before»). Same-speaker splits are merged only under 2 seconds, and any row saying «cuts mid-utterance» is skipped and reported. Dismiss, Not speech, Add Segment, Play and Submit are never clicked. By svmovo
 
+## v1.19.5
+Cleanup now matches Maven's real markup: it works inside each li.pw-flag row and clicks by data-action — extend-clip (with the data-side the row names), extend-forward, extend-back, and merge-gap for same-speaker splits under 2 seconds. It never clicks play-gap, play-edge, play-other, add-segment, dismiss-gap, dismiss-same-speaker, the toolbar merge, split, delete or submit, and it reports any row it leaves. By svmovo
+

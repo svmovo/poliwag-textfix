@@ -1,6 +1,6 @@
 var msg = document.getElementById('msg');
 function flash(t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 2200); }
-// copies the segment he is standing on, straight from the page (By svmovo, Dec 17)
+// copies the corrected text of the segment he is standing on, from the page (By svmovo, Dec 17)
 document.getElementById('copyseg').onclick = async function () {
   try {
     var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -8,7 +8,7 @@ document.getElementById('copyseg').onclick = async function () {
     if (!tab || !/^https:/.test(tab.url || '')) { flash('افتح صفحة Poliwag الأول'); return; }
     var res = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_SEGMENT_TEXT' }).catch(function () { return null; });
     var txt = res && res.text ? String(res.text) : '';
-    if (!txt.trim()) { flash('مفيش سيجمنت محدد — اعمل بحث في البار الأول'); return; }
+    if (!txt.trim()) { flash('مفيش نص مصحح لسه — افتح السيجمنت من البار الأول'); return; }
     await navigator.clipboard.writeText(txt);
     flash('اتنسخ ✓');
   } catch (e) { flash('مقدرتش أنسخ'); }
@@ -222,3 +222,191 @@ document.getElementById('copyseg').onclick = async function () {
   draw();
 })();
 
+// ---- topics: parse a block and drop it into Maven's picker (By svmovo, Dec 17)
+(function () {
+  var OFFICIAL = ["Local Traditions", "Dream Jobs", "Arts & Culture", "Transportation & Travel", "Games & Entertainment", "Ways to Relax", "Fashion & Style", "Food & Cuisine", "Parenting", "Household Chores", "Books & Reading", "Education & Learning", "Time Management & Productivity", "Communication & Social Media", "Best Advice You've Been Given", "Home & Living", "Future Trends & Innovation", "Morning Routines", "Nature & Environment", "Technology & Digital Life", "TV Shows & Movies", "Relationships", "Recent Discoveries", "Skills You Wish You Had", "Weather & Seasons", "Music & Audio Entertainment", "Pets", "Health & Wellness", "Childhood Cartoons", "Weekend Plans", "Shopping & Consumer Trends", "Sports & Physical Activities", "Celebrities", "Hobbies & Leisure Activities", "Helpful Habits", "Favorite Cities", "Aging & Getting Older", "Celebrations & Festivals", "Collecting & Memorabilia", "Community & Neighborhood Life", "Cooking & Recipes", "Cultural Traditions vs. Modern Life", "Death, Grief & Remembrance", "DIY & Home Repairs", "Dreams & Aspirations", "Family Dynamics", "Humor & Comedy", "Immigration & Living Abroad", "Language & Multilingualism", "Money & Personal Finance", "National Identity & Pride", "Religion & Spirituality", "Safety & Security", "Social Issues & Justice", "Street Food & Markets", "Superstitions & Folk Beliefs", "Volunteering & Giving Back", "Work-Life Balance", "Favorites & Recommendations", "Getting Started", "Memories & Nostalgia", "Habits & Routines", "Opinions & Hot Takes", "What's Changed", "Future Hopes", "People Who Influenced You", "Cultural Differences", "Biggest Misconceptions"];
+  window.__OFFICIAL = OFFICIAL;
+  var box = document.getElementById('topicsbox'), go = document.getElementById('topicsgo'), cp = document.getElementById('topicscopy'), ms = document.getElementById('topicsmsg');
+  if (!box) return;
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function keyOf(s) { return norm(s).toLowerCase(); }
+  var MAP = {};
+  OFFICIAL.forEach(function (n) { MAP[keyOf(n)] = n; });
+  function parse(text) {
+    var lines = String(text || '').split(/\r?\n/), out = [], cur = null;
+    lines.forEach(function (raw) {
+      var line = norm(raw);
+      if (!line) return;
+      var hit = MAP[keyOf(line)];
+      if (hit) { cur = { name: hit, lines: [] }; out.push(cur); return; }
+      if (cur) cur.lines.push(line);
+    });
+    var seen = {}, uniq = [];
+    out.forEach(function (t) { if (seen[t.name]) return; seen[t.name] = 1; uniq.push({ name: t.name, desc: t.lines.join(' ') }); });
+    return uniq;
+  }
+  window.__parseTopics = parse;
+  function say(t, cls) { ms.textContent = t; ms.className = 'note ' + (cls || ''); }
+  go.onclick = async function () {
+    var list = parse(box.value);
+    if (!list.length) { say('مفيش أسماء توبيكس معروفة في النص', 'err'); return; }
+    var unknown = String(box.value).split(/\r?\n/).filter(function (l) { var x = norm(l); return x && !MAP[keyOf(x)]; }).length;
+    say('بضيف ' + list.length + ' توبيك…');
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs[0];
+      if (!tab) { say('افتح صفحة Poliwag الأول', 'err'); return; }
+      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
+      if (!r) { say('الصفحة مش مستجيبة — اعمل refresh واستخدم «نسخ فقط» لو حبيت', 'err'); return; }
+      if (r.failed) {
+        var done = r.ok.length;
+        say('اتضاف ' + done + ' من ' + list.length + '. وقفت عند «' + r.failed.name + '»: ' + r.failed.reason, 'err');
+        return;
+      }
+      var noDesc = r.ok.filter(function (x) { return !x.desc; }).length;
+      say('اتضاف ' + r.ok.length + ' توبيك' + (noDesc ? ' (' + noDesc + ' من غير وصف — اكتبه بإيدك)' : ' بالوصف'), noDesc ? '' : 'ok');
+    } catch (e) { say('مقدرتش: ' + String(e.message || e), 'err'); }
+  };
+  cp.onclick = async function () {
+    var list = parse(box.value);
+    if (!list.length) { say('مفيش أسماء توبيكس معروفة في النص', 'err'); return; }
+    var txt = list.map(function (t) { return t.name + '\n' + t.desc; }).join('\n\n');
+    try { await navigator.clipboard.writeText(txt); say('اتنسخ — الصقه في Maven بإيدك', 'ok'); } catch (e) { say('مقدرتش أنسخ', 'err'); }
+  };
+})();
+
+// ---- AI topics: read the whole unit text, ask the model for 3 topics, insert them (By svmovo, Dec 17)
+(function () {
+  var OFFICIAL = window.__OFFICIAL || [];
+  var MAP = {};
+  OFFICIAL.forEach(function (n) { MAP[String(n).replace(/\s+/g, ' ').trim().toLowerCase()] = n; });
+  var PRESET = {
+    gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+    groq: { base: 'https://api.groq.com/openai/v1', model: 'llama-3.3-70b-versatile' },
+    openrouter: { base: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
+    openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    custom: { base: '', model: '' }
+  };
+  var btn = document.getElementById('topicsai');
+  if (!btn) return;
+  var pv = document.getElementById('aiprov'), kk = document.getElementById('aikey'), md = document.getElementById('aimodel'),
+      bs = document.getElementById('aibase'), bw = document.getElementById('aibasewrap'), sv = document.getElementById('aisave'),
+      st = document.getElementById('aistate'), ms = document.getElementById('topicsmsg'), box = document.getElementById('topicsbox');
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function say(t, cls) { if (!ms) return; ms.textContent = t; ms.className = 'note ' + (cls || ''); }
+  function load() {
+    return new Promise(function (res) {
+      try { chrome.storage.local.get(['ai'], function (v) { res((v && v.ai) || null); }); } catch (e) { res(null); }
+    });
+  }
+  function apply(p) {
+    var pr = PRESET[p.provider] || PRESET.gemini;
+    bw.hidden = p.provider !== 'custom';
+    md.value = p.model || pr.model || '';
+    bs.value = p.base || pr.base || '';
+    kk.value = p.key || '';
+  }
+  (async function () {
+    var saved = await load();
+    var p = saved || { provider: 'gemini' };
+    pv.value = p.provider || 'gemini';
+    apply(p);
+    if (saved && saved.key) { st.textContent = 'مفتاح محفوظ ✓'; st.className = 'note ok'; }
+  })();
+  pv.onchange = function () { apply({ provider: pv.value }); st.textContent = ''; st.className = 'note'; };
+  sv.onclick = function () {
+    var pr = PRESET[pv.value] || {};
+    var p = {
+      provider: pv.value,
+      key: kk.value.trim(),
+      model: (md.value.trim() || pr.model || ''),
+      base: ((bs.value.trim() || pr.base || '')).replace(/\/+$/, '')
+    };
+    chrome.storage.local.set({ ai: p }, function () {
+      st.textContent = p.key ? 'اتحفظ ✓' : 'اتحفظ، بس المفتاح فاضي';
+      st.className = 'note ' + (p.key ? 'ok' : 'err');
+    });
+  };
+  function SYSTEM() {
+    return 'You pick topics for one spoken-transcript unit. You receive the unit segments as plain text; there is no audio.\n' +
+      'Choose exactly 3 topics from this fixed list. Use each name exactly as written, character for character:\n' +
+      OFFICIAL.join('; ') + '\n' +
+      'Rules:\n' +
+      '1. The three topics must be the ones the unit actually spends the most talking time on. Put the strongest first.\n' +
+      '2. For each topic write two or three short plain English lines summarising what the speakers actually say about it. Only what they say. Never invent names, numbers, places or opinions.\n' +
+      '3. No markdown, no numbering, no headings. Plain sentences separated by newlines.\n' +
+      'Return only this JSON and nothing else:\n' +
+      '{"topics":[{"name":"<exact name from the list>","notes":"<line 1>\\n<line 2>"}]}';
+  }
+  function parseReply(raw) {
+    var txt = String(raw || '').replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '');
+    var obj = null, arr = null, out = [], seen = {};
+    var i = txt.indexOf('{'), j = txt.lastIndexOf('}');
+    if (i >= 0 && j > i) {
+      var chunk = txt.slice(i, j + 1);
+      try { obj = JSON.parse(chunk); } catch (e) {
+        try { obj = JSON.parse(chunk.replace(/[\u0000-\u001f]+/g, ' ')); } catch (e2) { obj = null; }
+      }
+    }
+    if (obj && Array.isArray(obj.topics)) arr = obj.topics;
+    else if (Array.isArray(obj)) arr = obj;
+    if (!arr) { try { var a = JSON.parse(txt.trim()); if (Array.isArray(a)) arr = a; } catch (e) {} }
+    (arr || []).forEach(function (t) {
+      if (!t || typeof t !== 'object') return;
+      var name = norm(t.name || t.topic || t.title || '');
+      var canon = MAP[name.toLowerCase()];
+      if (!canon || seen[canon]) return;
+      var d = t.notes || t.desc || t.description || t.note || '';
+      if (Array.isArray(d)) d = d.join('\n');
+      seen[canon] = 1;
+      out.push({ name: canon, desc: String(d).split(/\r?\n/).map(norm).filter(Boolean).join('\n') });
+    });
+    if (!out.length && window.__parseTopics) out = window.__parseTopics(txt);
+    return out;
+  }
+  window.__parseAI = parseReply;
+  btn.onclick = async function () {
+    var p = await load();
+    if (!p || !p.key) { say('مفيش مفتاح AI. حط المفتاح في إعدادات الـ AI تحت، أو الصق التوبيكس في الخانة واستخدم Insert.', 'err'); return; }
+    var pr = PRESET[p.provider] || {};
+    var base = String(p.base || pr.base || '').replace(/\/+$/, '');
+    var model = String(p.model || pr.model || '');
+    if (!base || !model) { say('إعدادات الـ AI ناقصة (Base URL أو الموديل)', 'err'); return; }
+    btn.disabled = true;
+    try {
+      say('بقرا كلام اليونت…');
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
+      if (!tab) { say('افتح صفحة Poliwag الأول', 'err'); return; }
+      var u = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_UNIT_TEXT' }).catch(function () { return null; });
+      var text = u && u.text ? String(u.text).trim() : '';
+      if (!text) { say('مش لاقي كلام في الصفحة. افتح اليونت واستنى السيجمنتات تحمّل، وبعدين دوس تاني.', 'err'); return; }
+      if (text.length > 24000) text = text.slice(0, 24000);
+      say('ببعت ' + text.length + ' حرف للـ AI…');
+      var res = await fetch(base + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.key },
+        body: JSON.stringify({
+          model: model,
+          temperature: 0.2,
+          messages: [{ role: 'system', content: SYSTEM() }, { role: 'user', content: 'Unit segments:\n' + text }]
+        })
+      });
+      var raw = await res.text();
+      if (!res.ok) { say('الـ AI رفض (' + res.status + '): ' + norm(raw).slice(0, 170), 'err'); return; }
+      var data = null; try { data = JSON.parse(raw); } catch (e) {}
+      var reply = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+      if (!reply) { say('رد غريب من الـ AI: ' + norm(raw).slice(0, 170), 'err'); return; }
+      var list = parseReply(reply);
+      if (!list.length) { say('الـ AI رجّع أسماء مش من الـ 68: ' + norm(reply).slice(0, 170), 'err'); return; }
+      if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
+      say('بضيف ' + list.length + ' توبيك في Maven…');
+      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
+      if (!r) { say('الصفحة مش مستجيبة. التوبيكس اتحطوا في الخانة — استخدم Insert أو انسخهم بإيدك.', 'err'); return; }
+      if (r.failed) { say('اتضاف ' + r.ok.length + ' من ' + list.length + '. وقفت عند «' + r.failed.name + '»: ' + r.failed.reason, 'err'); return; }
+      var noDesc = r.ok.filter(function (x) { return !x.desc; }).length;
+      say('اتضاف ' + r.ok.length + ' توبيك' + (noDesc ? ' (' + noDesc + ' من غير وصف — اكتبه بإيدك)' : ' بالوصف'), noDesc ? '' : 'ok');
+    } catch (e) {
+      say('مقدرتش: ' + norm((e && e.message) || e), 'err');
+    } finally { btn.disabled = false; }
+  };
+})();

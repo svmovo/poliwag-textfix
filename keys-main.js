@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', '', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'], delKey: 'Alt+Digit6' };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'], delKey: 'Alt+Digit6', copyKey: 'Alt+Digit7', pasteKey: 'Alt+Digit8' };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -132,7 +132,7 @@
     return done;
   }
   function toggleChannel(k) {
-    if (k > 1) { toast('فيه قناتين بس'); return false; }
+    if (k > 2) { toast('فيه تلات قنوات بس'); return false; }
     var a = setMute(1 - k, true), b = setMute(k, false);
     var prev = cfg.stopOthers;
     if (a) cfg.stopOthers = false;
@@ -299,6 +299,40 @@
     try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
     return true;
   }
+  // ---- copy / paste the segment text (By svmovo, Dec 17)
+  function activeTa() {
+    var a = document.activeElement;
+    if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
+    return (lastTa && lastTa.isConnected) ? lastTa : null;
+  }
+  function copySegment() {
+    var ta = activeTa();
+    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    var a = ta.selectionStart == null ? 0 : ta.selectionStart, b = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
+    var txt = (b > a) ? ta.value.slice(a, b) : ta.value;
+    if (!txt) { toast('مفيش نص'); return false; }
+    try { navigator.clipboard.writeText(txt); } catch (x) {}
+    toast('اتنسخ');
+    return true;
+  }
+  function pasteSegment() {
+    var ta = activeTa();
+    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    try {
+      navigator.clipboard.readText().then(function (txt) {
+        if (!txt) { toast('الكليبورد فاضي'); return; }
+        var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
+        var nv = v.slice(0, a) + txt + v.slice(b), pos = a + txt.length;
+        var win = ta.ownerDocument.defaultView || window;
+        Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(ta, nv);
+        ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+        ta.dispatchEvent(new win.Event('change', { bubbles: true }));
+        try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
+        toast('اتلصق');
+      }, function () { toast('المتصفح منع القراءة من الكليبورد'); });
+    } catch (x) { toast('مش قادر أقرا الكليبورد'); }
+    return true;
+  }
   function insertTag(tag) {
     var ta = document.activeElement && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement : (lastTa && lastTa.isConnected ? lastTa : null);
     if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
@@ -316,6 +350,8 @@
   }
   function onKey(e) {
     if (!cfg.on) return;
+    if (cfg.copyKey && tagCombo(e) === cfg.copyKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) copySegment(); return; }
+    if (cfg.pasteKey && tagCombo(e) === cfg.pasteKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) pasteSegment(); return; }
     if (cfg.delKey && tagCombo(e) === cfg.delKey && !inBar(e)) {
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat) deleteChar();
@@ -360,11 +396,11 @@
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('pwkeys-config', function (ev) {
-    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; announceTags(); } } catch (e) {}
+    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; announceTags(); } } catch (e) {}
   });
   document.addEventListener('pwkeys-del', function () { deleteChar(); });
   document.addEventListener('pwkeys-tag', function (ev) { var t = String(ev.detail || ''); if (/^\[(breath|laugh|other_vocalization)\]$/.test(t) || t === 'آآ' || t === 'امم') insertTag(t); });
   announceTags();
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));
-  window.__pwKeys = { deleteChar: deleteChar, insertTag: insertTag, cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
+  window.__pwKeys = { copySegment: copySegment, pasteSegment: pasteSegment, deleteChar: deleteChar, insertTag: insertTag, cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
 })();

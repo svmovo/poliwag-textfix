@@ -162,7 +162,7 @@
   }
   // ---- feminine word ending in ة + separate له / لها joined into one word: رايحة لها -> رايحالها (By svmovo, Dec 5)
   // The ة becomes ا and the pronoun keeps its ل. Only له and لها are applied, which is what he asked for.
-  var PART_PRON = 'لها|له';
+  var PART_PRON = 'لها|له|لي';
   var PART_NOUN = {}; 'حاجة حاجه كلمة كلمه ورقة ورقه شنطة شنطه فكرة فكره شقة شقه قصة قصه غرفة غرفه مدرسة مدرسه سيارة عربية نقطة نكتة'.split(' ').forEach(function (w) { PART_NOUN[w] = 1; });
   var PART_RE = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,})\u0629[ \\t]+(' + PART_PRON + ')(?![' + AR_L + '])', 'g');
   function joinParticiple(t) {
@@ -279,6 +279,8 @@
     'واتس اب': 'WhatsApp',
     'تيك توك': 'TikTok',
     'ايفون': 'iPhone', 'أيفون': 'iPhone', 'إيفون': 'iPhone', 'سامسونج': 'Samsung', 'سامسونغ': 'Samsung',
+    'ترند': 'trend',
+    'إنستجرام': 'Instagram', 'أنستجرام': 'Instagram', 'إنستقرام': 'Instagram', 'أنستقرام': 'Instagram',
     'فيس بوك': 'Facebook',
     'تليجرام': 'Telegram',
     'تليقرام': 'Telegram',

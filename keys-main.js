@@ -169,7 +169,7 @@
     } else { target.pause(); toast('قناة ' + k + ' ⏸'); }
     return true;
   }
-  function toggleAll() { setMute(0, false); setMute(1, false); return toggleAll0(); }
+  function toggleAll() { for (var ci = 0; ci < 3; ci++) setMute(ci, false); return toggleAll0(); }
   function toggleAll0() {
     var ms = allMedia();
     var rws0 = ms.length >= 2 ? [] : segRows();

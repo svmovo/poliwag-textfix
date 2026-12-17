@@ -268,7 +268,87 @@
       if (row) ta = row.querySelector('textarea');
       if (!ta) { var ds = allDocs(); for (var i = 0; i < ds.length && !ta; i++) { var a = ds[i].activeElement; if (a && a.tagName === 'TEXTAREA') ta = a; } }
       if (!ta && cur && cur.ta && cur.ta.isConnected) ta = cur.ta;
-      send({ text: ta ? ta.value : '' });
+      var raw = ta ? ta.value : '';
+      send({ text: raw ? fixText(raw) : '', raw: !!raw });
+      return true;
+    });
+  } catch (e) {}
+  // ---- topics: fill Maven's topic picker from a parsed block (By svmovo, Dec 17)
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function topicKey(name) { return String(name).toLowerCase().replace(/&/g, ' ').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); }
+  function findPicker() {
+    var docs = allDocs();
+    for (var i = 0; i < docs.length; i++) {
+      var ins = docs[i].querySelectorAll('input');
+      for (var j = 0; j < ins.length; j++) {
+        var el = ins[j];
+        var lab = (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.name || '') + ' ' + (el.id || '');
+        if (/choose or search|topics?\b/i.test(lab) && !el.disabled && el.type !== 'checkbox') return { el: el, doc: docs[i] };
+      }
+    }
+    return null;
+  }
+  function setVal(el, val) {
+    var win = el.ownerDocument.defaultView || window;
+    var proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, val);
+    el.dispatchEvent(new win.Event('input', { bubbles: true }));
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+  }
+  function findOption(doc, key) {
+    var sel = '[role="option"], li, [data-value], button';
+    var list = doc.querySelectorAll(sel);
+    for (var i = 0; i < list.length; i++) {
+      var t = (list[i].textContent || '').toLowerCase();
+      if (t.indexOf(key) >= 0 && t.length < 140) return list[i];
+    }
+    return null;
+  }
+  function fillDescription(doc, topic) {
+    var tas = doc.querySelectorAll('textarea');
+    for (var i = tas.length - 1; i >= 0; i--) {
+      var t = tas[i];
+      if (t.disabled || t.readOnly) continue;
+      var near = (t.getAttribute('placeholder') || '') + ' ' + (t.getAttribute('aria-label') || '');
+      if (/topic|description|وصف/i.test(near) || !t.value) { setVal(t, topic.desc || ''); return true; }
+    }
+    return false;
+  }
+  async function insertTopics(list) {
+    var out = { ok: [], failed: null };
+    if (!list || !list.length) { out.failed = { name: '', reason: 'مفيش توبيكس في النص' }; return out; }
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      var pick = findPicker();
+      if (!pick) { out.failed = { name: t.name, reason: 'مش لاقي خانة Choose or search في الصفحة' }; return out; }
+      var key = topicKey(t.name);
+      pick.el.focus();
+      setVal(pick.el, '');
+      await sleep(120);
+      setVal(pick.el, t.name);
+      var row = null;
+      for (var w = 0; w < 14 && !row; w++) { await sleep(130); row = findOption(pick.doc, key); }
+      if (!row) { out.failed = { name: t.name, reason: 'مفيش صف في اللستة مطابق للاسم (' + key + ')' }; return out; }
+      row.click();
+      await sleep(350);
+      var desc = fillDescription(pick.doc, t);
+      out.ok.push({ name: t.name, desc: desc });
+    }
+    return out;
+  }
+  try {
+    chrome.runtime.onMessage.addListener(function (m, snd, send) {
+      if (!m || m.type !== 'PWT_UNIT_TEXT') return;
+      var segs = allSegs(), parts = [];
+      segs.forEach(function (sg) { var v = String(sg.ta.value || '').trim(); if (v) parts.push(v); });
+      send({ text: parts.join('\n'), count: segs.length });
+      return true;
+    });
+  } catch (e) {}
+  try {
+    chrome.runtime.onMessage.addListener(function (m, snd, send) {
+      if (!m || m.type !== 'PWT_INSERT_TOPICS') return;
+      insertTopics(m.topics).then(function (r) { send(r); }, function (e) { send({ ok: [], failed: { name: '', reason: String(e && e.message || e) } }); });
       return true;
     });
   } catch (e) {}

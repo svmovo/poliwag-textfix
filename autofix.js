@@ -1,4 +1,5 @@
 // By svmovo - Poliwag Text Fix: live correction inside the Poliwag page.
+
 (function () {
   if (window.__poliwagTextFix) return;
   window.__poliwagTextFix = true;

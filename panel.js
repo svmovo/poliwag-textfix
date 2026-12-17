@@ -5,101 +5,91 @@
   var SUBMIT = /submit|إرسال|ارسال/i;
   var LABELS = ['extend start', 'extend end', 'extend forward', 'extend back', 'merge'];
 
-  function buttons(scope) {
-    var out = [], list = scope.querySelectorAll('button, [role="button"], input[type="button"]');
+  var NEVER = ['dismiss-gap', 'dismiss-same-speaker', 'add-segment', 'play-gap', 'play-edge', 'play-other', 'merge', 'submit', 'delete', 'split', 'pii-menu'];
+  function rowText(row) {
+    var el = row.querySelector('.pw-flag-text');
+    return norm(el ? el.textContent : row.textContent);
+  }
+  function gapOf(t) {
+    var m = /(\d+(?:\.\d+)?)\s*s\s+apart/.exec(String(t || '').toLowerCase());
+    return m ? parseFloat(m[1]) : null;
+  }
+  function sideNamed(t) {
+    var low = String(t || '').toLowerCase();
+    if (/at the start|clipped at the start/.test(low)) return 'start';
+    if (/at the end|clipped at the end/.test(low)) return 'end';
+    return '';
+  }
+  function decide(row) {
+    var t = rowText(row);
+    var merge = row.querySelector('[data-action="merge-gap"]');
+    var gap = gapOf(t);
+    if (merge || gap !== null) {
+      if (/cuts mid-utterance/i.test(t)) return { kind: '', reason: 'cuts mid-utterance' };
+      if (gap === null) return { kind: '', reason: 'مش عارف الفجوة' };
+      if (!(gap < 2)) return { kind: '', reason: 'الفجوة ' + gap + ' ث' };
+      if (!merge) return { kind: '', reason: 'مفيش merge-gap' };
+      return { kind: 'merge', el: merge };
+    }
+    var clip = row.querySelector('[data-action="extend-clip"]');
+    if (clip) {
+      var side = sideNamed(t) || (clip.getAttribute('data-side') || '').toLowerCase();
+      if (!side) return { kind: '', reason: 'مش عارف ناحية الـ clip' };
+      var want = row.querySelector('[data-action="extend-clip"][data-side="' + side + '"]');
+      if (!want) return { kind: '', reason: 'مفيش extend-clip بـ data-side=' + side };
+      return { kind: 'clip', el: want };
+    }
+    var fwd = row.querySelector('[data-action="extend-forward"]');
+    var back = row.querySelector('[data-action="extend-back"]');
+    if (fwd || back) {
+      var low = t.toLowerCase();
+      var iA = low.indexOf('starts right after'), iB = low.indexOf('ends right before'), pickSide = '';
+      if (iA >= 0 && (iB < 0 || iA < iB)) pickSide = 'back';
+      else if (iB >= 0) pickSide = 'forward';
+      if (!pickSide) return { kind: '', reason: 'الصف مش بيقول ناحية' };
+      var el = pickSide === 'back' ? back : fwd;
+      if (!el) return { kind: '', reason: 'مفيش extend-' + pickSide + ' في الصف' };
+      return { kind: pickSide, el: el };
+    }
+    return { kind: '', reason: 'مفيش زرار Extend أو Merge في الصف' };
+  }
+  function rows(doc) {
+    var out = [], list = doc.querySelectorAll('li.pw-flag, .pw-flag');
     for (var i = 0; i < list.length; i++) {
-      var b = list[i];
-      if (SUBMIT.test(txt(b) || b.value || '')) continue;
-      if (b.disabled) continue;
-      out.push(b);
+      var r = list[i];
+      if (r.querySelector('[data-action]')) out.push(r);
     }
     return out;
   }
-  function labelOf(b) { return norm((b.textContent || b.value || '')).toLowerCase(); }
-  function actionCount(n) {
-    var bs = buttons(n), c = 0;
-    for (var i = 0; i < bs.length; i++) if (LABELS.indexOf(labelOf(bs[i])) >= 0) c++;
-    return c;
-  }
-  function rowOf(btn) {
-    var prev = btn.parentElement, n = btn.parentElement;
-    for (var i = 0; i < 6 && n; i++, n = n.parentElement) {
-      if (actionCount(n) >= 2) return prev;
-      prev = n;
-      if (txt(n).length > 30) return n;
-    }
-    return prev || btn.parentElement;
-  }
-  function decide(row) {
-    var t = txt(row), low = t.toLowerCase();
-    var bs = buttons(row), by = {}, i;
-    for (i = 0; i < bs.length; i++) { var l = labelOf(bs[i]); if (LABELS.indexOf(l) >= 0 && !by[l]) by[l] = bs[i]; }
-    var split = /\d+(?:\.\d+)?\s*s\s+apart/.test(low) || /same[\s-]*speaker/.test(low);
-    if (split) {
-      if (/cuts mid-utterance/.test(low)) return { kind: '', reason: 'cuts mid-utterance' };
-      var m = /(\d+(?:\.\d+)?)\s*s\s+apart/.exec(low);
-      if (!m) return { kind: '', reason: 'مش عارف الفجوة' };
-      var gap = parseFloat(m[1]);
-      if (!(gap < 2)) return { kind: '', reason: 'الفجوة ' + gap + ' ث' };
-      if (!by.merge) return { kind: '', reason: 'مفيش Merge في الصف' };
-      return { kind: 'merge' };
-    }
-    var iAfter = low.indexOf('starts right after'), iBefore = low.indexOf('ends right before'), want = '';
-    if (/at the start|clipped at the start/.test(low)) want = 'start';
-    else if (/at the end|clipped at the end/.test(low)) want = 'end';
-    else if (iAfter >= 0 && (iBefore < 0 || iAfter < iBefore)) want = 'back';
-    else if (iBefore >= 0) want = 'forward';
-    if (!want) return { kind: '', reason: 'الصف مش بيقول ناحية' };
-    var order = want === 'start' ? ['extend start', 'extend back'] : want === 'end' ? ['extend end', 'extend forward'] : [want === 'back' ? 'extend back' : 'extend forward'];
-    for (i = 0; i < order.length; i++) if (by[order[i]]) return { kind: order[i] };
-    return { kind: '', reason: 'الزرار ' + order[0] + ' مش موجود' };
-  }
   function plan(doc) {
-    var bs = buttons(doc), seen = [], items = [];
-    for (var i = 0; i < bs.length; i++) {
-      if (LABELS.indexOf(labelOf(bs[i])) < 0) continue;
-      var row = rowOf(bs[i]);
-      if (!row || seen.indexOf(row) >= 0) continue;
-      seen.push(row);
+    var items = [];
+    rows(doc).forEach(function (row) {
       var d = decide(row);
-      items.push({ row: row, kind: d.kind, reason: d.reason || '', text: txt(row).slice(0, 90) });
-    }
+      items.push({ row: row, kind: d.kind, el: d.el || null, reason: d.reason || '', text: rowText(row).slice(0, 90) });
+    });
     return items;
-  }
-  function pick(row, kind) {
-    var bs = buttons(row);
-    for (var i = 0; i < bs.length; i++) if (labelOf(bs[i]) === kind) return bs[i];
-    return null;
   }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function run(doc) {
     var out = { merged: 0, extended: 0, skipped: [], failed: [] };
     for (var round = 0; round < 200; round++) {
-      var items = plan(doc);
-      var item = null;
-      for (var i = 0; i < items.length; i++) if (items[i].kind) { item = items[i]; break; }
+      var items = plan(doc), item = null, i;
+      for (i = 0; i < items.length; i++) if (items[i].kind && items[i].el) { item = items[i]; break; }
       if (!item) {
-        items.forEach(function (it) { out.skipped.push(it.reason + ' — ' + it.text); });
+        items.forEach(function (it) { if (!it.kind) out.skipped.push(it.reason + ' — ' + it.text); });
         break;
       }
-      var btn = pick(item.row, item.kind);
-      if (!btn) { out.skipped.push('الزرار اختفى — ' + item.text); break; }
-      var before = txt(item.row);
-      btn.click();
+      var act = (item.el.getAttribute('data-action') || '').toLowerCase();
+      if (NEVER.indexOf(act) >= 0 || SUBMIT.test(item.text)) { out.skipped.push('ممنوع: ' + act); break; }
+      var before = norm(item.row.textContent);
+      item.el.click();
       var changed = false;
       for (var w = 0; w < 14 && !changed; w++) {
         await sleep(120);
-        changed = !item.row.isConnected || txt(item.row) !== before;
+        changed = !item.row.isConnected || norm(item.row.textContent) !== before;
       }
       if (!changed) { out.failed.push('الضغطة ما اتأثرتش — ' + item.text); break; }
       if (item.kind === 'merge') out.merged++; else out.extended++;
-    }
-    // rows we deliberately left alone, reported so nothing is silent
-    var all = doc.querySelectorAll('div, li, tr, section');
-    for (var z = 0; z < all.length; z++) {
-      var t = txt(all[z]);
-      if (t.length < 20 || t.length > 200) continue;
-      if (/\d+(?:\.\d+)?\s*s\s+apart/.test(t) && /cuts mid-utterance/i.test(t)) out.skipped.push('cuts mid-utterance — ' + t.slice(0, 80));
     }
     return out;
   }

@@ -441,3 +441,28 @@ if (csBtn) csBtn.onclick = async function () {
     } finally { btn.disabled = false; }
   };
 })();
+
+// ---- clean warnings: one press, dismiss yellows and merge the <2s same-speaker splits (By svmovo, Dec 17)
+(function () {
+  var b = document.getElementById('cleanw'), m = document.getElementById('cleanmsg');
+  if (!b) return;
+  b.onclick = async function () {
+    b.disabled = true;
+    try {
+      m.textContent = 'بشتغل…'; m.className = 'note';
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
+      if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
+      var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_CLEAN_WARNINGS' }).catch(function () { return null; });
+      if (!r) { m.textContent = 'الصفحة مش مستجيبة — اعمل refresh للصفحة'; m.className = 'note err'; return; }
+      if (r.note && !r.dismissed && !r.merged) { m.textContent = r.note; m.className = 'note'; return; }
+      var parts = [];
+      if (r.fixed) parts.push('صلّحت ' + r.fixed);
+      if (r.dismissed) parts.push('دست ' + r.dismissed);
+      if (r.merged) parts.push('ودمجت ' + r.merged);
+      m.textContent = parts.join(' و');
+      m.className = 'note ok';
+    } catch (e) {
+      m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err';
+    } finally { b.disabled = false; }
+  };
+})();

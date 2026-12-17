@@ -1,21 +1,18 @@
-var inp = document.getElementById('inp'), out = document.getElementById('out');
-var msg = document.getElementById('msg'), auto = document.getElementById('auto');
-function flash(t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 1500); }
-function copy() {
-  if (!out.value) return;
-  navigator.clipboard.writeText(out.value).then(function () { flash('اتنسخ ✓'); }, function () {
-    out.select(); document.execCommand('copy'); flash('اتنسخ ✓');
-  });
-}
-function run() { out.value = fixText(inp.value); }
-inp.addEventListener('input', run);
-inp.addEventListener('paste', function () {
-  setTimeout(function () { run(); if (auto.checked) copy(); }, 0);
-});
-document.getElementById('copy').onclick = copy;
-document.getElementById('clear').onclick = function () { inp.value = ''; out.value = ''; inp.focus(); };
-auto.checked = localStorage.getItem('auto') !== '0';
-auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : '0'); };
+var msg = document.getElementById('msg');
+function flash(t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 2200); }
+// copies the segment he is standing on, straight from the page (By svmovo, Dec 17)
+document.getElementById('copyseg').onclick = async function () {
+  try {
+    var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    var tab = tabs[0];
+    if (!tab || !/^https:/.test(tab.url || '')) { flash('افتح صفحة Poliwag الأول'); return; }
+    var res = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_SEGMENT_TEXT' }).catch(function () { return null; });
+    var txt = res && res.text ? String(res.text) : '';
+    if (!txt.trim()) { flash('مفيش سيجمنت محدد — اعمل بحث في البار الأول'); return; }
+    await navigator.clipboard.writeText(txt);
+    flash('اتنسخ ✓');
+  } catch (e) { flash('مقدرتش أنسخ'); }
+};
 
 // ---- live correction inside the Poliwag page
 (async function () {
@@ -73,7 +70,7 @@ auto.onchange = function () { localStorage.setItem('auto', auto.checked ? '1' : 
     box.innerHTML = '';
     [0, 1, 2, 4].forEach(function (i) {
       var row = document.createElement('div'); row.className = 'krow';
-      var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (تشغيل القناتين)' : 'قناة ' + i;
+      var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (تشغيل القنوات التلاتة)' : 'قناة ' + i;
       var b = document.createElement('button'); b.className = 'sec kbtn'; b.textContent = label(get(i));
       b.onclick = function () {
         b.textContent = 'اضغط زر…'; b.focus();

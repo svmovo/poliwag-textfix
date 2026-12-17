@@ -97,3 +97,6 @@ Two more word rules: ايفون / أيفون / إيفون become iPhone, and س�
 - Warnings cleanup rebuilt: it reads each warning's own row, uses only the buttons inside that row, picks the side from that row's text, skips a row whose side it cannot read, and checks the row changed before moving on. No Dismiss, no Not speech, no Trim, no Submit.
 - New «Egyptian Arabic» button: fills only the Accent control in Speaker Metadata, reads it back, and says so if the option is not there. By svmovo
 
+## v1.19.4
+Cleanup rebuilt against the real Maven warnings: it matches the labels the page actually uses — Extend start, Extend end, Extend Forward, Extend Back, Merge — case-insensitively and only inside the warning's own row. The side comes from the row text («at the start» / «at the end», «starts right after» / «ends right before»). Same-speaker splits are merged only under 2 seconds, and any row saying «cuts mid-utterance» is skipped and reported. Dismiss, Not speech, Add Segment, Play and Submit are never clicked. By svmovo
+

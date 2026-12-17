@@ -259,5 +259,18 @@
     chrome.storage.local.get({ panelOn: true }, function (r) { on = r.panelOn !== false; mount(); });
     chrome.storage.onChanged.addListener(function (c) { if (c.panelOn) { on = c.panelOn.newValue !== false; mount(); } });
   } catch (e) { mount(); }
+  // the popup asks for the segment he is standing on (By svmovo, Dec 17)
+  try {
+    chrome.runtime.onMessage.addListener(function (m, snd, send) {
+      if (!m || m.type !== 'PWT_SEGMENT_TEXT') return;
+      var ta = null;
+      var row = document.querySelector('[data-pwtf-current]');
+      if (row) ta = row.querySelector('textarea');
+      if (!ta) { var ds = allDocs(); for (var i = 0; i < ds.length && !ta; i++) { var a = ds[i].activeElement; if (a && a.tagName === 'TEXTAREA') ta = a; } }
+      if (!ta && cur && cur.ta && cur.ta.isConnected) ta = cur.ta;
+      send({ text: ta ? ta.value : '' });
+      return true;
+    });
+  } catch (e) {}
   window.__pwPanel = { doAll: doAll, doUndo: doUndo, doPrev: doPrev, doFix: doFix, doReplace: doReplace, doNext: doNext };
 })();

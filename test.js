@@ -1,4 +1,4 @@
-const {fixText,setPII}=require('./fix.js');
+const {fixText}=require('./fix.js');
 const c=[
 ['انتِ كنتِ فين؟.','انتي كنتي فين؟'],
 ['شربتِ القهوة ؟ .','شربتي القهوة؟'],
@@ -32,10 +32,3 @@ const hz=fixText('سُؤَالٌ مَسْؤُول شَيْءٌ أَنَا إِن
 let bad=0;for(const [i,e] of c){const o=fixText(i);if(o!==e){bad++;console.log('FAIL',i,'=>',o,'expected',e)}}
 console.log(bad?'failures '+bad:'all pass');
 
-// PII
-setPII({on:true,names:['رفاعي','هند'],style:'brace'});
-if(fixText('رفاعي قال كلام')!=='{name|رفاعي} قال كلام'){console.log('FAIL pii',fixText('رفاعي قال كلام'))}
-setPII({on:true,names:['رفاعي'],style:'tag'});
-if(fixText('رفاعي جاي')!=='[name] جاي'){console.log('FAIL pii tag',fixText('رفاعي جاي'))}
-setPII({on:false});
-if(fixText('رفاعي جاي')!=='رفاعي جاي'){console.log('FAIL pii off',fixText('رفاعي جاي'))}

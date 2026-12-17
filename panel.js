@@ -387,6 +387,91 @@
     }
     return out;
   }
+  // ---- warnings cleanup: Dismiss the yellow ones, Merge the <2s same-speaker splits (By svmovo, Dec 17)
+  function btnText(b) { return norm(b && b.textContent); }
+  function isSubmit(t) { return /submit|إرسال|ارسال/i.test(t); }
+  function bgYellow(el) {
+    var d = el.ownerDocument.defaultView || window, n = el;
+    for (var i = 0; i < 8 && n && n.nodeType === 1; i++, n = n.parentElement) {
+      var cn = String(n.className || '') + ' ' + String(n.getAttribute('data-testid') || '');
+      if (/warn|yellow|amber|caution/i.test(cn)) return true;
+      try {
+        var c = d.getComputedStyle(n).backgroundColor || '';
+        var mm = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (mm) {
+          var r = +mm[1], g = +mm[2], b = +mm[3];
+          if (r >= 200 && g >= 150 && b <= 160 && (r - b) > 40) return true;
+        }
+      } catch (e) {}
+    }
+    return false;
+  }
+  function inSplitRow(btn) {
+    var n = btn;
+    for (var i = 0; i < 6 && n && n.nodeType === 1; i++, n = n.parentElement) {
+      var t = norm(n.textContent);
+      if (/same[\s-]*speaker splits? closer than 2/i.test(t)) return true;
+      if (t.length > 900) break;
+    }
+    return false;
+  }
+  function buttonsMatching(label) {
+    var out = [];
+    allDocs().forEach(function (d) {
+      var bs = d.querySelectorAll('button, [role="button"]');
+      for (var i = 0; i < bs.length; i++) {
+        var b = bs[i];
+        if (isSubmit(btnText(b))) continue;
+        if (norm(btnText(b)) === label) { try { if (b.offsetParent !== null) out.push(b); } catch (e) { out.push(b); } }
+      }
+    });
+    return out;
+  }
+  async function cleanWarnings() {
+    var out = { dismissed: 0, merged: 0, note: '' };
+    for (var r1 = 0; r1 < 40; r1++) {
+      var mg = buttonsMatching('Merge').filter(inSplitRow);
+      if (!mg.length) break;
+      mg[0].click();
+      out.merged++;
+      await sleep(500);
+    }
+    out.fixed = 0;
+    for (var r2 = 0; r2 < 90; r2++) {
+      var ds = buttonsMatching('Dismiss').filter(function (b) { return bgYellow(b) && !inSplitRow(b); });
+      if (!ds.length) break;
+      var row = ds[0].parentElement;
+      for (var up = 0; up < 4 && row && row.parentElement; up++) {
+        if (row.querySelectorAll('button, [role="button"]').length > 3) break;
+        row = row.parentElement;
+      }
+      var fix = null;
+      if (row) {
+        var cands = row.querySelectorAll('button, [role="button"]');
+        var want = [/^extend$/i, /^extend end$/i, /^extend start$/i, /^trim$/i, /^trim end$/i, /^trim start$/i];
+        for (var w = 0; w < want.length && !fix; w++) {
+          for (var k = 0; k < cands.length; k++) {
+            var t = norm(cands[k].textContent);
+            if (isSubmit(t)) continue;
+            if (want[w].test(t)) { fix = cands[k]; break; }
+          }
+        }
+      }
+      if (fix) { fix.click(); out.fixed++; await sleep(700); continue; }
+      ds[0].click();
+      out.dismissed++;
+      await sleep(420);
+    }
+    out.note = (out.dismissed || out.merged || out.fixed) ? '' : 'مفيش تحذيرات أقدر أعملها';
+    return out;
+  }
+  try {
+    chrome.runtime.onMessage.addListener(function (m, snd, send) {
+      if (!m || m.type !== 'PWT_CLEAN_WARNINGS') return;
+      cleanWarnings().then(function (r) { send(r); }, function (e) { send({ dismissed: 0, merged: 0, note: 'مقدرتش: ' + String(e && e.message || e) }); });
+      return true;
+    });
+  } catch (e) {}
   try {
     chrome.runtime.onMessage.addListener(function (m, snd, send) {
       if (!m || m.type !== 'PWT_UNIT_TEXT') return;

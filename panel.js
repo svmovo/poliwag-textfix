@@ -259,14 +259,5 @@
     chrome.storage.local.get({ panelOn: true }, function (r) { on = r.panelOn !== false; mount(); });
     chrome.storage.onChanged.addListener(function (c) { if (c.panelOn) { on = c.panelOn.newValue !== false; mount(); } });
   } catch (e) { mount(); }
-  function loadPII() {
-    try {
-      chrome.storage.local.get({ piiOn: false, piiNames: [], piiStyle: 'brace' }, function (r) {
-        if (typeof setPII === 'function') setPII({ on: r.piiOn, names: r.piiNames || [], style: r.piiStyle });
-      });
-    } catch (e) {}
-  }
-  loadPII();
-  try { chrome.storage.onChanged.addListener(function (c) { if (c.piiOn || c.piiNames || c.piiStyle) loadPII(); }); } catch (e) {}
   window.__pwPanel = { doAll: doAll, doUndo: doUndo, doPrev: doPrev, doFix: doFix, doReplace: doReplace, doNext: doNext };
 })();

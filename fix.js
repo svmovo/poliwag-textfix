@@ -192,6 +192,7 @@
   }
   // 3) hollow verbs written short: قلت -> قولت, رحت -> روحت (with their endings)
   var HOLLOW = { 'قلت': 'قولت', 'قلتي': 'قولتي', 'قلنا': 'قولنا', 'قلتوا': 'قولتوا', 'قلتم': 'قولتم', 'قلتن': 'قولتن', 'قلتها': 'قولتها', 'قلته': 'قولته', 'قلتهم': 'قولتهم', 'قلتهن': 'قولتهن',
+                 'شفت': 'شوفت', 'شفتي': 'شوفتي', 'شفنا': 'شوفنا', 'شفتوا': 'شوفتوا', 'شفتم': 'شوفتم', 'شفتن': 'شوفتن',
                  'رحت': 'روحت', 'رحتي': 'روحتي', 'رحنا': 'روحنا', 'رحتوا': 'روحتوا', 'رحتم': 'روحتم', 'رحتن': 'روحتن', 'رحتلها': 'روحتلها', 'رحتلهم': 'روحتلهم' };
   var HOLLOW_WORD = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,6})(?![' + AR_L + '])', 'g');
   function fixHollow(t) {
@@ -206,6 +207,10 @@
   // 4) حوالي -> حواليا only when no word follows it (قعدوا حوالي -> قعدوا حواليا; حوالي الساعة stays)
   var HAWALI_RE = new RegExp('(^|[^' + AR_L + '])حوالي(?![ \t]+[' + AR_L + '])', 'g');
   function fixHawali(t) { return t.replace(HAWALI_RE, function (m, pre) { return pre + 'حواليا'; }); }
+  // 5) هم -> هما when it stands alone (By svmovo, Dec 17)
+  var HOM_RE = new RegExp('(^|[ \t])هم(?![' + AR_L + '])', 'g');
+  function fixHom(t) { return t.replace(HOM_RE, function (m, pre) { return pre + 'هما'; }); }
+
   // ---- negation: ما + verb + ش joined as م (ما عملتش -> معملتش). Tashkeel on short hollow verbs decides the vowel letter (By svmovo)
   var AR1 = '[\u0621-\u064A]', MK = '[\u064B-\u0652\u0670]*';
   var NEG_RE = new RegExp('(^|[^\u0621-\u064A])([\u0648\u0641]?)\u0645' + MK + '\u0627' + MK + '[ \\t]+((?:' + AR1 + MK + '){2,}\u0634' + MK + ')(?![\u0621-\u064A])', 'g');
@@ -237,7 +242,10 @@
   function joinFirstPerson(t) {
     return t.replace(BA_RE, function (m, pre, wf, ba, stem) {
       var w = ba + stem;
-      if (BA_NOUN.test(w) || /^(ست|نت|خت|مت|حت|جت|ل)/.test(stem) || /(\u0629|\u0647|\u0627\u062A|\u0627\u0646|\u064A\u0646|\u0648\u0646|\u0649)$/.test(stem)) return m;
+      if (BA_NOUN.test(w) || /^(ست|نت|خت|مت|حت|جت)/.test(stem)) return m;
+      if (/^ل/.test(stem) && !/^ل(بس|عب|حق|مس|ف|م)/.test(stem)) return m;
+      if (/(ة|ه|ات|ان|ين|ون)$/.test(stem)) return m;
+      if (/ى$/.test(stem) && stem !== 'بقى') return m;
       return pre + wf + '\u0628' + stem;
     });
   }
@@ -249,6 +257,147 @@
     var k = normKey(plain).replace(/[أإآٱ]/g, 'ا'), k2 = k.replace(/^[وفب]/, '');
     if (TW_KEEP[k] || TW_KEEP[k2]) return plain.slice(0, -1) + '\u064B\u0627';
     return plain;
+  }
+
+  // ---- English words the machine writes in Arabic go back to English (By svmovo, Dec 17)
+  var EN = {
+    'سوشيال ميديا': 'social media',
+    'ديلي روتين': 'daily routine',
+    'بلاي ستيشن': 'PlayStation',
+    'فيديو كول': 'video call',
+    'باي ذا وي': 'by the way',
+    'بلايستيشن': 'PlayStation',
+    'اوريجينال': 'original',
+    'ويب سايت': 'website',
+    'سكين كير': 'skincare',
+    'انستجرام': 'Instagram',
+    'انستقرام': 'Instagram',
+    'لينكد ان': 'LinkedIn',
+    'ابليكيشن': 'app',
+    'اكتشوالي': 'actually',
+    'ويك اند': 'weekend',
+    'واتس اب': 'WhatsApp',
+    'تيك توك': 'TikTok',
+    'فيس بوك': 'Facebook',
+    'تليجرام': 'Telegram',
+    'تليقرام': 'Telegram',
+    'نتفليكس': 'Netflix',
+    'اونلاين': 'online',
+    'بودكاست': 'podcast',
+    'مورنينج': 'morning',
+    'ديدلاين': 'deadline',
+    'انترفيو': 'interview',
+    'اوفلاين': 'offline',
+    'باسوورد': 'password',
+    'ميدتيرم': 'midterm',
+    'اسايمنت': 'assignment',
+    'ليترالي': 'literally',
+    'اولريدي': 'already',
+    'ميك اب': 'makeup',
+    'اتش ار': 'HR',
+    'ايه اي': 'AI',
+    'واتساب': 'WhatsApp',
+    'فيسبوك': 'Facebook',
+    'ماسنجر': 'Messenger',
+    'يوتيوب': 'YouTube',
+    'شوبينج': 'shopping',
+    'كاجوال': 'casual',
+    'كلاسيك': 'classic',
+    'فورمال': 'formal',
+    'لابتوب': 'laptop',
+    'ميوزيك': 'music',
+    'ميتينج': 'meeting',
+    'بروجكت': 'project',
+    'كلاينت': 'client',
+    'فيدباك': 'feedback',
+    'اكاونت': 'account',
+    'باسورد': 'password',
+    'اوتفيت': 'outfit',
+    'دليفري': 'delivery',
+    'لوكيشن': 'location',
+    'باركنج': 'parking',
+    'نورمال': 'normal',
+    'سي في': 'CV',
+    'تويتر': 'Twitter',
+    'جيميل': 'Gmail',
+    'درايف': 'Drive',
+    'اوكيه': 'okay',
+    'اوكей': 'okay',
+    'تريند': 'trend',
+    'سكرول': 'scroll',
+    'روتين': 'routine',
+    'فاينل': 'final',
+    'سيستم': 'system',
+    'ابديت': 'update',
+    'كومنت': 'comment',
+    'ستوري': 'story',
+    'فيديو': 'video',
+    'ايميل': 'email',
+    'ستريس': 'stress',
+    'فايبس': 'vibes',
+    'ستايل': 'style',
+    'براند': 'brand',
+    'مينيو': 'menu',
+    'اوردر': 'order',
+    'انيوي': 'anyway',
+    'اوبشن': 'option',
+    'سيرفر': 'server',
+    'كلاود': 'cloud',
+    'ميتنج': 'meeting',
+    'جوجل': 'Google',
+    'تيمز': 'Teams',
+    'اوكي': 'okay',
+    'كورس': 'course',
+    'تاسك': 'task',
+    'لينك': 'link',
+    'بوست': 'post',
+    'لايك': 'like',
+    'فولو': 'follow',
+    'ريلز': 'reels',
+    'لايف': 'live',
+    'جروب': 'group',
+    'ميسج': 'message',
+    'دايت': 'diet',
+    'كويز': 'quiz',
+    'ليفل': 'level',
+    'بلان': 'plan',
+    'فوكس': 'focus',
+    'داتا': 'data',
+    'زوم': 'Zoom',
+    'جيم': 'gym',
+    'تيم': 'team',
+    'شير': 'share',
+    'شات': 'chat',
+    'مود': 'mood'
+  };
+  var EN_KEYS = Object.keys(EN).sort(function (a, b) { return b.length - a.length; });
+  function convertEnglish(t) {
+    for (var i = 0; i < EN_KEYS.length; i++) {
+      var k = EN_KEYS[i];
+      var re = new RegExp('(^|[^' + AR_L + '])((?:[وف]?ال)|[وف])?' + k + '(?![' + AR_L + '])', 'g');
+      t = t.replace(re, function (m, pre, pfx) {
+        var out = pre;
+        if (pfx) {
+          if (/ال$/.test(pfx)) { var w = pfx.slice(0, -2); out += w ? w + ' ' : ''; }
+          else out += pfx;
+        }
+        return out + EN[k];
+      });
+    }
+    return t;
+  }
+  // ---- PII: names from the user's own list, wrapped in {name|X} (By svmovo, Dec 17)
+  var PII = { on: false, names: [], style: 'brace' };
+  function setPII(cfg) {
+    PII.on = !!(cfg && cfg.on);
+    PII.names = (cfg && cfg.names) ? cfg.names.filter(function (x) { return x && String(x).trim(); }).map(function (x) { return String(x).trim(); }) : [];
+    PII.style = (cfg && cfg.style === 'tag') ? 'tag' : 'brace';
+  }
+  function applyPII(t) {
+    if (!PII.on || !PII.names.length) return t;
+    var list = PII.names.slice().sort(function (a, b) { return b.length - a.length; });
+    var re = new RegExp('(^|[^' + AR_L + '])(' + list.join('|') + ')(?![' + AR_L + '])', 'g');
+    return t.replace(re, function (m, pre, nm) { return pre + (PII.style === 'tag' ? '[name]' : '{name|' + nm + '}'); });
   }
   function fixText(input, opts) {
     var t = String(input == null ? '' : input);
@@ -294,6 +443,8 @@
     t = joinMub(t);
     t = fixHollow(t);
     t = fixHawali(t);
+    t = fixHom(t);
+    t = convertEnglish(t);
     t = joinParticiple(t);
     t = joinPronouns(t);
 
@@ -317,8 +468,9 @@
     t = t.replace(/\u0001/g, ',');
     t = t.replace(/\?/g, '\u061F'); // Arabic question mark
     t = t.replace(/ZQTAG(\d+)ZQ/g, function (m, i) { return tags[+i]; });
-    return t.trim();
+    return applyPII(t.trim());
   }
   root.fixText = fixText;
-  if (typeof module !== 'undefined') module.exports = { fixText: fixText };
+  root.setPII = setPII;
+  if (typeof module !== 'undefined') module.exports = { fixText: fixText, setPII: setPII };
 })(typeof window !== 'undefined' ? window : globalThis);

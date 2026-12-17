@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Poliwag Text Fix v1.19.5",
+  "name": "Poliwag Text Fix v1.19.6",
   "short_name": "Text Fix",
-  "version": "1.19.5",
-  "version_name": "V1.19.5 by svmovo",
+  "version": "1.19.6",
+  "version_name": "V1.19.6 by svmovo",
   "description": "Paste text and get it corrected instantly, or let it fix the Poliwag text box live. By svmovo.",
   "author": "svmovo",
   "permissions": [
@@ -43,6 +43,17 @@
     "https://openrouter.ai/*"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://*.appen-maven.com/*"
+      ],
+      "js": [
+        "maint.js"
+      ],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://*.appen-maven.com/*"

@@ -103,3 +103,6 @@ Cleanup rebuilt against the real Maven warnings: it matches the labels the page 
 ## v1.19.5
 Cleanup now matches Maven's real markup: it works inside each li.pw-flag row and clicks by data-action — extend-clip (with the data-side the row names), extend-forward, extend-back, and merge-gap for same-speaker splits under 2 seconds. It never clicks play-gap, play-edge, play-other, add-segment, dismiss-gap, dismiss-same-speaker, the toolbar merge, split, delete or submit, and it reports any row it leaves. By svmovo
 
+## v1.19.6
+The editor runs inside an about:srcdoc iframe, so the popup now drives the maintenance jobs in every frame: maint.js is injected into all frames including about:blank/srcdoc, and the popup runs the job in all frames at once and adds up what each one did. Cleanup and Accent therefore reach the real page. Everything from v1.19.5 is unchanged: data-action matching inside li.pw-flag, merge-gap only under 2 seconds and never on «cuts mid-utterance», extend-clip by data-side, extend-forward/back from the row text, and the «e.g.» accent input. By svmovo
+

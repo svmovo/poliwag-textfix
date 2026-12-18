@@ -402,5 +402,23 @@
   document.addEventListener('pwkeys-tag', function (ev) { var t = String(ev.detail || ''); if (/^\[(breath|laugh|other_vocalization)\]$/.test(t) || t === 'آآ' || t === 'امم') insertTag(t); });
   announceTags();
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));
+
+  // ---- confirm patch: answer only the same-speaker merge prompt, only while a cleanup run asks (By svmovo, Dec 18)
+  try {
+    var realConfirm = window.confirm, confirmOn = false;
+    window.addEventListener('pwt-confirm', function (ev) {
+      var on = ev && ev.detail === 'on';
+      if (on && !confirmOn) {
+        confirmOn = true;
+        window.confirm = function (msg) {
+          if (String(msg || '').indexOf("don't look like a clear split") >= 0) return true;
+          return realConfirm.call(window, msg);
+        };
+      } else if (!on && confirmOn) {
+        confirmOn = false;
+        window.confirm = realConfirm;
+      }
+    });
+  } catch (e) {}
   window.__pwKeys = { copySegment: copySegment, pasteSegment: pasteSegment, deleteChar: deleteChar, insertTag: insertTag, cfg: cfg, toggleChannel: toggleChannel, toggleAll: toggleAll, pauseResume: pauseResume, onKey: onKey, onKeyUp: onKeyUp, allMedia: allMedia, typing: typing };
 })();

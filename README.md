@@ -109,3 +109,8 @@ The editor runs inside an about:srcdoc iframe, so the popup now drives the maint
 ## v1.19.7
 Parsers rebuilt on the live wording: merge rows are read from «only 1.56s before segment N (same speaker) — closer than 2s», gap rows from «… right after this segment has no segment» (Extend end) and «… right before this segment has no segment» (Extend start). Silence rows that only offer Trim are counted as «صفوف سكوت» and left alone, and chips with no buttons as «من غير أزرار». The loading guard stays: while the audio is still loading it says so and clicks nothing. By svmovo
 
+## v1.19.8
+- One maintenance module only: the duplicate copy inside panel.js is gone, so maint.js is what the popup runs. A version marker (PWT_MAINT_VERSION) is on the module so the build can be checked.
+- The same-speaker merge prompt is answered: while a cleanup run is active, the page's own «These segments don't look like a clear split — merge anyway?» confirm returns yes; every other confirm is left alone and the original is restored when the run ends.
+- Nothing else changes: extend-clip by data-side, extend-forward / extend-back from the row text, merge-gap only under 2 seconds and never on «cuts mid-utterance», and the same forbidden list. By svmovo
+

@@ -468,13 +468,15 @@ async function pwtRunAllFrames(tabId, kind) {
     var allDone = states.every(function (v) { return v.done; });
     if (allDone) break;
   }
-  var out = { merged: 0, extended: 0, filled: 0, skipped: [], failed: [], frames: states.length };
+  var out = { merged: 0, extended: 0, filled: 0, skipped: [], failed: [], deadair: 0, noaction: 0, frames: states.length };
   states.forEach(function (st) {
     var r = st.r || {};
     if (r.error) out.failed.push(r.error);
     out.merged += r.merged || 0;
     out.extended += r.extended || 0;
     out.filled += r.filled || 0;
+    out.deadair += r.deadair || 0;
+    out.noaction += r.noaction || 0;
     if (r.skipped) out.skipped = out.skipped.concat(r.skipped);
     if (r.failed) out.failed = out.failed.concat(r.failed);
   });
@@ -499,6 +501,8 @@ async function pwtRunAllFrames(tabId, kind) {
       if (r.merged) parts.push('ودمجت ' + r.merged);
       var line = parts.length ? parts.join(' و') : 'مفيش حاجة عملتها';
       if (r.skipped && r.skipped.length) line += ' — سيبته: ' + r.skipped.length;
+      if (r.deadair) line += ' — صفوف سكوت: ' + r.deadair;
+      if (r.noaction) line += ' — من غير أزرار: ' + r.noaction;
       if (r.failed && r.failed.length) line += ' — فشل: ' + r.failed.length;
       m.textContent = line;
       m.className = 'note ok';
@@ -525,5 +529,268 @@ async function pwtRunAllFrames(tabId, kind) {
       m.textContent = 'مسيبتهاش: ' + why; m.className = 'note err';
     } catch (e) { m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err'; }
     finally { b.disabled = false; }
+  };
+})();
+
+// ---- the pad: how many buttons, and what each one says (By svmovo, Dec 18)
+(async function () {
+  var DEF = ['\u0642', '\u0636', '\u0638', '\u0627', '\u0622', '\u064A'];
+  var box = document.getElementById('padslots'), sel = document.getElementById('padn'),
+      save = document.getElementById('padsave'), msg = document.getElementById('padmsg');
+  if (!box || !sel || !save) return;
+  var s = await chrome.storage.local.get({ pwtPad: DEF });
+  var vals = (Array.isArray(s.pwtPad) && s.pwtPad.length ? s.pwtPad : DEF.slice()).map(function (x) { return String(x == null ? '' : x); });
+  for (var n = 1; n <= 12; n++) { var o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); }
+  sel.value = String(Math.min(Math.max(vals.length, 1), 12));
+  function draw() {
+    var n = +sel.value || 6;
+    while (vals.length < n) vals.push('');
+    box.innerHTML = '';
+    for (var i = 0; i < n; i++) {
+      var inp = document.createElement('input');
+      inp.type = 'text'; inp.className = 'tin'; inp.style.width = '100%';
+      inp.value = vals[i] || '';
+      inp.placeholder = '\u0627\u0644\u062E\u0627\u0646\u0629 ' + (i + 1);
+      inp.oninput = (function (k) { return function () { vals[k] = this.value; }; })(i);
+      box.appendChild(inp);
+    }
+  }
+  sel.onchange = draw;
+  save.onclick = function () {
+    var out = vals.slice(0, +sel.value || 6).map(function (x) { return String(x || '').trim(); });
+    if (!out.some(function (x) { return x.length; })) { msg.textContent = '\u0627\u0643\u062A\u0628 \u062D\u0631\u0641 \u0641\u064A \u062E\u0627\u0646\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644'; msg.className = 'note err'; return; }
+    out = out.filter(function (x) { return x.length; });
+    chrome.storage.local.set({ pwtPad: out });
+    vals = out.slice(); sel.value = String(Math.min(out.length, 12)); draw();
+    msg.textContent = '\u0627\u062A\u062D\u0641\u0638\u062A ' + out.length + ' \u0632\u0631'; msg.className = 'note ok';
+  };
+  draw();
+})();
+
+// ---- search inside the unit, from the popup (By svmovo, Dec 18)
+(function () {
+  var inp = document.getElementById('findw'), go = document.getElementById('findgo'),
+      list = document.getElementById('findlist'), msg = document.getElementById('findmsg');
+  if (!inp || !go || !list) return;
+  function numFn() {
+    function num(ta) {
+      var row = ta.closest('tr, [data-seg-row], li');
+      if (row) {
+        var ix = row.querySelector('.pw-seg-play-idx');
+        if (ix && ix.textContent.trim()) return ix.textContent.trim();
+        var di = row.getAttribute('data-idx') || row.getAttribute('data-index');
+        if (di) return String(di);
+        var cell = row.querySelector('td, th');
+        if (cell && /^\d+$/.test(cell.textContent.trim())) return cell.textContent.trim();
+      }
+      return '';
+    }
+    var w = String(arguments[0] || '').toLowerCase(), out = [], all = document.querySelectorAll('textarea');
+    for (var i = 0; i < all.length; i++) {
+      var ta = all[i], v = ta.value || '';
+      if (!v) continue;
+      var low = v.toLowerCase(), c = 0, from = 0, p, first = -1;
+      while ((p = low.indexOf(w, from)) >= 0) { if (first < 0) first = p; c++; from = p + w.length; }
+      if (c) out.push({ i: i, n: num(ta) || String(i + 1), c: c, first: first });
+    }
+    return out;
+  }
+  function jumpFn(i, pos, len) {
+    var all = document.querySelectorAll('textarea'), ta = all[i];
+    if (!ta) return false;
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { ta.scrollIntoView(); } catch (x) {} }
+    try { ta.focus(); ta.setSelectionRange(pos, pos + len); } catch (e) {}
+    return true;
+  }
+  async function run() {
+    var w = String(inp.value || '').trim();
+    list.innerHTML = '';
+    if (!w) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0643\u0644\u0645\u0629 \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; return; }
+    msg.textContent = '\u0628\u064A\u062F\u0648\u0651\u0631...'; msg.className = 'note';
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0];
+      if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: numFn, args: [w] });
+      var rows = [];
+      (res || []).forEach(function (r) { if (r && r.result) r.result.forEach(function (x) { rows.push(x); }); });
+      rows.sort(function (a, b) { return (+a.n || 0) - (+b.n || 0); });
+      if (!rows.length) { msg.textContent = '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A'; msg.className = 'note'; return; }
+      var total = rows.reduce(function (a, x) { return a + x.c; }, 0);
+      rows.forEach(function (x) {
+        var b = document.createElement('button');
+        b.className = 'sec'; b.style.display = 'flex'; b.style.justifyContent = 'space-between'; b.style.width = '100%'; b.style.marginTop = '6px';
+        b.innerHTML = '<span>\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + '</span><b style="color:#8fd0e8;font-size:11px">' + x.c + '</b>';
+        b.onclick = async function () {
+          try { await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: jumpFn, args: [x.i, x.first, w.length] }); } catch (e) {}
+        };
+        list.appendChild(b);
+      });
+      msg.textContent = rows.length + ' \u0633\u064A\u062C\u0645\u0646\u062A \u00B7 ' + total + ' \u0645\u0631\u0629';
+      msg.className = 'note ok';
+    } catch (e) {
+      msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err';
+    }
+  }
+  go.onclick = run;
+  inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+})();
+
+// ---- the Alt shortcuts as buttons, run on the page (By svmovo, Dec 18)
+(function () {
+  var box = document.getElementById('scbtns'), msg = document.getElementById('scmsg');
+  if (!box) return;
+  var ITEMS = [
+    ['Alt+1', '[breath]', 'insertTag'],
+    ['Alt+3', '[laugh]', 'insertTag'],
+    ['Alt+2', '[other_vocalization]', 'insertTag'],
+    ['Alt+Q', '\u0622\u0622', 'insertTag'],
+    ['Alt+W', '\u0627\u0645\u0645', 'insertTag'],
+    ['Alt+`', '\u0645\u0633\u062D \u062D\u0631\u0641', 'deleteChar'],
+    ['Alt+X', '\u0646\u0633\u062E', 'copySegment'],
+    ['Alt+C', '\u0644\u0635\u0642', 'pasteSegment']
+  ];
+  function runFn(name, arg) {
+    var K = window.__pwKeys;
+    if (!K || !K[name]) return false;
+    if (name === 'insertTag') K.insertTag(arg); else K[name]();
+    return true;
+  }
+  ITEMS.forEach(function (it) {
+    var b = document.createElement('button');
+    b.className = 'btn'; b.style.margin = '0 0 6px 6px'; b.style.padding = '7px 11px'; b.style.fontSize = '12px';
+    b.textContent = it[1] + '  ' + it[0];
+    b.onclick = async function () {
+      try {
+        var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+        var r = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', func: runFn, args: [it[2], it[1]] });
+        var ok = (r || []).some(function (x) { return x && x.result; });
+        if (msg) { msg.textContent = ok ? ('\u062A\u0645: ' + it[1]) : '\u0627\u0641\u062A\u062D \u0635\u0641\u062D\u0629 \u0627\u0644\u064A\u0648\u0646\u062A \u0648\u0627\u062E\u062A\u0627\u0631 \u0633\u064A\u062C\u0645\u0646\u062A \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note ' + (ok ? 'ok' : 'err'); }
+      } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+    };
+    box.appendChild(b);
+  });
+})();
+
+// ---- show / hide the floating words card on the page (By svmovo, Dec 18)
+(async function () {
+  var on = document.getElementById('dockon'), off = document.getElementById('dockoff'), msg = document.getElementById('dockmsg');
+  if (!on || !off) return;
+  function say(v) {
+    if (!msg) return;
+    msg.textContent = v ? '\u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0638\u0627\u0647\u0631\u0629 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062D\u0629' : '\u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0645\u062E\u0641\u064A\u0629';
+    msg.className = 'note ' + (v ? 'ok' : '');
+  }
+  try { var s = await chrome.storage.local.get({ pwtDockOpen: false }); say(!!s.pwtDockOpen); } catch (e) {}
+  on.onclick = function () { chrome.storage.local.set({ pwtDockOpen: true }); say(true); };
+  off.onclick = function () { chrome.storage.local.set({ pwtDockOpen: false }); say(false); };
+})();
+
+// ---- replace inside the unit, from the popup, with one undo (By svmovo, Dec 18)
+(function () {
+  var oldI = document.getElementById('repold'), newI = document.getElementById('repnew'),
+      perm = document.getElementById('repperm'), go = document.getElementById('repgo'),
+      undoB = document.getElementById('repundo'), msg = document.getElementById('repmsg');
+  if (!oldI || !go) return;
+  var last = [], tabId = null;
+  function replFn(from, to) {
+    var all = document.querySelectorAll('textarea'), changed = [];
+    for (var i = 0; i < all.length; i++) {
+      var ta = all[i], v = ta.value || '';
+      if (!v || v.indexOf(from) < 0) continue;
+      var out = v.split(from).join(to);
+      if (out === v) continue;
+      changed.push({ i: i, before: v });
+      var w = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
+      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+    }
+    return changed;
+  }
+  function undoFn(changed) {
+    var all = document.querySelectorAll('textarea'), n = 0;
+    (changed || []).forEach(function (c) {
+      var ta = all[c.i];
+      if (!ta) return;
+      var w = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, c.before);
+      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      n++;
+    });
+    return n;
+  }
+  go.onclick = async function () {
+    var from = String(oldI.value || ''), to = String(newI.value || '');
+    if (!from) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0627\u0644\u0643\u0644\u0645\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; return; }
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      tabId = tab.id;
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to] });
+      last = []; var total = 0;
+      (res || []).forEach(function (r) { if (r && r.result && r.result.length) { last.push({ frameId: r.frameId, changed: r.result }); total += r.result.length; } });
+      undoB.disabled = !last.length;
+      if (perm && perm.checked) {
+        var s = await chrome.storage.local.get({ pwtRules: [] });
+        var list = Array.isArray(s.pwtRules) ? s.pwtRules.slice() : [];
+        if (!list.some(function (r) { return r && r.from === from && r.to === to; })) { list.push({ from: from, to: to }); await chrome.storage.local.set({ pwtRules: list }); }
+      }
+      msg.textContent = total ? ('\u0627\u062A\u063A\u064A\u0651\u0631 ' + total + ' \u0633\u064A\u062C\u0645\u0646\u062A' + (perm && perm.checked ? ' \u00B7 \u0627\u062A\u062D\u0641\u0638\u062A \u0643\u0642\u0627\u0639\u062F\u0629 \u062F\u0627\u0626\u0645\u0629' : '')) : '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A';
+      msg.className = 'note ' + (total ? 'ok' : '');
+    } catch (e) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; }
+  };
+  undoB.onclick = async function () {
+    if (!last.length || tabId == null) return;
+    var n = 0;
+    try {
+      for (var k = 0; k < last.length; k++) {
+        var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [last[k].frameId] }, func: undoFn, args: [last[k].changed] });
+        (r || []).forEach(function (x) { n += (x && x.result) || 0; });
+      }
+      last = []; undoB.disabled = true;
+      msg.textContent = '\u0631\u062C\u0639\u062A ' + n + ' \u0633\u064A\u062C\u0645\u0646\u062A'; msg.className = 'note ok';
+    } catch (e) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; }
+  };
+})();
+
+// ---- تصليح الكل: fix the text of every segment in the unit (By svmovo, Dec 18)
+(function () {
+  var btn = document.getElementById('fixall'), msg = document.getElementById('fixmsg');
+  if (!btn) return;
+  function fixFn(rules) {
+    if (typeof window.fixText !== 'function') return -1;
+    var n = 0;
+    document.querySelectorAll('textarea').forEach(function (ta) {
+      var v = ta.value || '';
+      if (!v) return;
+      var out = window.fixText(v);
+      if (rules && rules.length) rules.forEach(function (r) { if (r && r.from) out = out.split(r.from).join(r.to || ''); });
+      if (!out || out === v) return;
+      var w = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
+      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      n++;
+    });
+    return n;
+  }
+  btn.onclick = async function () {
+    if (msg) { msg.textContent = '\u0628\u064A\u0634\u062A\u063A\u0644...'; msg.className = 'note'; }
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var st = await chrome.storage.local.get({ pwtRules: [] });
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
+      var total = 0, missing = false;
+      (res || []).forEach(function (r) { if (r && r.result === -1) missing = true; else if (r && typeof r.result === 'number') total += r.result; });
+      if (msg) {
+        msg.textContent = missing ? '\u0627\u0644\u0645\u0635\u062D\u062D \u0645\u0634 \u0645\u062D\u0645\u0651\u0644 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062D\u0629 \u062F\u064A'
+          : (total ? ('\u0627\u062A\u0635\u0644\u0651\u062D ' + total + ' \u0633\u064A\u062C\u0645\u0646\u062A') : '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0645\u062D\u062A\u0627\u062C \u062A\u0635\u0644\u064A\u062D');
+        msg.className = 'note ' + (total && !missing ? 'ok' : (missing ? 'err' : ''));
+      }
+    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
   };
 })();

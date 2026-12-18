@@ -109,7 +109,7 @@
       var bs = scopes[i].querySelectorAll('button, [role="button"], [role="switch"], input[type="checkbox"]');
       for (var j = 0; j < bs.length; j++) {
         var b = bs[j];
-        if (b.closest('#poliwag-assistance-bar') || b.closest('pw-textfix-panel')) continue;
+        if (b.closest('#poliwag-assistance-bar') || b.closest('pw-textfix-panel') || b.closest('pw-dock')) continue;
         var lab = (b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.getAttribute('data-action') || '') + ' ' + (typeof b.className === 'string' ? b.className : '');
         if (MUTE_RE.test(lab)) return b;
       }
@@ -130,6 +130,14 @@
     var ms = allMedia();
     if (ms.length >= 2 && ms[ch]) { ms[ch].muted = want; done = true; }
     return done;
+  }
+  function toggleMute(k) {
+    var b = muteBtn(k), on;
+    if (b) { on = btnMuted(b); b.click(); toast('\u0642\u0646\u0627\u0629 ' + (k + 1) + (on ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
+    var ms = allMedia();
+    if (ms.length >= 2 && ms[k]) { ms[k].muted = !ms[k].muted; toast('\u0642\u0646\u0627\u0629 ' + (k + 1) + (ms[k].muted ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
+    toast('\u0645\u0641\u064a\u0634 \u0643\u062a\u0645 \u0644\u0644\u0642\u0646\u0627\u0629 ' + (k + 1));
+    return false;
   }
   function toggleChannel(k) {
     if (k > 2) { toast('فيه تلات قنوات بس'); return false; }
@@ -206,7 +214,7 @@
   }
   function codeOf(e) { return (e.code || '').replace(/^Numpad(\d)$/, 'Digit$1'); }
   function inBar(e) {
-    try { var p = e.composedPath ? e.composedPath() : []; for (var i = 0; i < p.length; i++) if (p[i] && p[i].id === 'pw-textfix-panel') return true; } catch (x) {}
+    try { var p = e.composedPath ? e.composedPath() : []; for (var i = 0; i < p.length; i++) if (p[i] && (p[i].id === 'pw-textfix-panel' || p[i].id === 'pw-dock')) return true; } catch (x) {}
     return false;
   }
   function isDigitKey(e) { return /^(Digit|Numpad)\d$/.test(e.code || ''); }
@@ -282,11 +290,21 @@
     try { document.dispatchEvent(new CustomEvent('pwkeys-tagkeys', { detail: JSON.stringify({ keys: (cfg.tagKeys || DEF_TAG_KEYS), tags: TAG_NAMES }) })); } catch (x) {}
   }
   document.addEventListener('pwkeys-tagkeys-ask', announceTags);
-  var lastTa = null;
+  var lastTa = null, hoverTa = null;
+  document.addEventListener('pointermove', function (e) {
+    var t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) hoverTa = t;
+  }, true);
+  function targetTa(fromDock) {
+    if (fromDock && hoverTa && hoverTa.isConnected) return hoverTa;
+    var a = document.activeElement;
+    if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
+    return (lastTa && lastTa.isConnected) ? lastTa : null;
+  }
   window.addEventListener('focusin', function (e) { var t = e.target; if (t && t.tagName === 'TEXTAREA') lastTa = t; }, true);
   // ---- delete one character before the cursor in the focused segment (By svmovo, Dec 13)
-  function deleteChar() {
-    var ta = document.activeElement && (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT') ? document.activeElement : (lastTa && lastTa.isConnected ? lastTa : null);
+  function deleteChar(fromDock) {
+    var ta = targetTa(fromDock);
     if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
     var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
     if (a === b && a === 0) return true;
@@ -305,8 +323,8 @@
     if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
     return (lastTa && lastTa.isConnected) ? lastTa : null;
   }
-  function copySegment() {
-    var ta = activeTa();
+  function copySegment(fromDock) {
+    var ta = fromDock ? targetTa(true) : activeTa();
     if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
     var a = ta.selectionStart == null ? 0 : ta.selectionStart, b = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
     var txt = (b > a) ? ta.value.slice(a, b) : ta.value;
@@ -315,8 +333,8 @@
     toast('اتنسخ');
     return true;
   }
-  function pasteSegment() {
-    var ta = activeTa();
+  function pasteSegment(fromDock) {
+    var ta = fromDock ? targetTa(true) : activeTa();
     if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
     try {
       navigator.clipboard.readText().then(function (txt) {
@@ -333,8 +351,8 @@
     } catch (x) { toast('مش قادر أقرا الكليبورد'); }
     return true;
   }
-  function insertTag(tag) {
-    var ta = document.activeElement && document.activeElement.tagName === 'TEXTAREA' ? document.activeElement : (lastTa && lastTa.isConnected ? lastTa : null);
+  function insertTag(tag, fromDock) {
+    var ta = targetTa(fromDock);
     if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
     var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
     var before = v.slice(0, a), after = v.slice(b);
@@ -346,6 +364,20 @@
     ta.dispatchEvent(new win.Event('change', { bubbles: true }));
     try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
     toast(tag);
+    return true;
+  }
+  // ---- raw insert: exactly the text, no spaces added (pad letters go inside a word) (By svmovo, Dec 18)
+  function insertRaw(text, fromDock) {
+    var ta = targetTa(fromDock);
+    if (!ta) { toast('\u0627\u0636\u063A\u0637 \u062C\u0648\u0647 \u0646\u0635 \u0627\u0644\u0633\u064A\u062C\u0645\u0646\u062A \u0627\u0644\u0623\u0648\u0644'); return false; }
+    var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
+    var nv = v.slice(0, a) + text + v.slice(b), pos = a + String(text).length;
+    var win = ta.ownerDocument.defaultView || window;
+    Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(ta, nv);
+    ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+    ta.dispatchEvent(new win.Event('change', { bubbles: true }));
+    try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
+    toast(text);
     return true;
   }
   function onKey(e) {
@@ -399,6 +431,21 @@
     try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; announceTags(); } } catch (e) {}
   });
   document.addEventListener('pwkeys-del', function () { deleteChar(); });
+  // ---- the floating window (dock.js) asks for an action through this event (By svmovo, Dec 18)
+  document.addEventListener('pwt-dock', function (ev) {
+    var d = {};
+    try { d = JSON.parse(ev.detail); } catch (e) { return; }
+    if (!d || !d.act) return;
+    var a = d.act;
+    if (a === 'tag') insertTag(String(d.arg || ''), true);
+    else if (a === 'ins') insertRaw(String(d.arg || ''), true);
+    else if (a === 'del') deleteChar(true);
+    else if (a === 'copy') copySegment(true);
+    else if (a === 'paste') pasteSegment(true);
+    else if (a === 'chan') toggleChannel(Number(d.arg) || 0);
+    else if (a === 'all') toggleAll();
+    else if (a === 'mute') toggleMute(Number(d.arg) || 0);
+  });
   document.addEventListener('pwkeys-tag', function (ev) { var t = String(ev.detail || ''); if (/^\[(breath|laugh|other_vocalization)\]$/.test(t) || t === 'آآ' || t === 'امم') insertTag(t); });
   announceTags();
   document.dispatchEvent(new CustomEvent('pwkeys-ready'));

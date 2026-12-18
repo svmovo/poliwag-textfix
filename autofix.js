@@ -9,6 +9,16 @@
     chrome.storage.onChanged.addListener(function (c) { if (c.autoOn) on = c.autoOn.newValue !== false; });
   } catch (e) {}
 
+  var rules = [];
+  try {
+    chrome.storage.local.get({ pwtRules: [] }, function (r) { rules = Array.isArray(r.pwtRules) ? r.pwtRules : []; });
+    chrome.storage.onChanged.addListener(function (c) { if (c.pwtRules) rules = Array.isArray(c.pwtRules.newValue) ? c.pwtRules.newValue : []; });
+  } catch (e) {}
+  function applyRules(t) {
+    if (!rules || !rules.length) return t;
+    for (var i = 0; i < rules.length; i++) { var r = rules[i]; if (!r || !r.from) continue; t = t.split(r.from).join(r.to || ''); }
+    return t;
+  }
   var SEL = 'textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]';
   function isSeg(el) {
     if (!el || el.tagName !== 'TEXTAREA') return false;
@@ -19,7 +29,7 @@
   }
   function apply(ta, toEnd) {
     if (!on || !isSeg(ta)) return;
-    var v = ta.value, f = fixText(v);
+    var v = ta.value, f = applyRules(fixText(v));
     if (f === v) return;
     var win = ta.ownerDocument.defaultView || window;
     Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(ta, f);

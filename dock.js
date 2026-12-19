@@ -3,25 +3,9 @@
 (function () {
   if (window.__pwtDock) return;
   var DOC = document;
-  function hasEditor() {
-    try {
-      if (DOC.querySelector('textarea[data-field="text"], textarea.pw-seg-text')) return true;
-      if (DOC.querySelector('tr.pw-seg, [data-seg-row], li.pw-flag')) return true;
-    } catch (e) {}
-    return false;
-  }
-  if (!hasEditor()) return;
+  // only on the Maven page: the letters card is the one thing this extension draws there
+  if (!/(^|\.)appen-maven\.com$/i.test(location.hostname)) return;
   window.__pwtDock = true;
-
-  // no injected bar anywhere on the page
-  function hideOldBar() {
-    try {
-      var old = DOC.getElementById('pw-textfix-panel');
-      if (old && old.style.display !== 'none') old.style.display = 'none';
-    } catch (e) {}
-  }
-  hideOldBar();
-  try { new MutationObserver(hideOldBar).observe(DOC.documentElement, { childList: true, subtree: true }); } catch (e) {}
 
   var DEF_PAD = ['\u0642', '\u0636', '\u0638', '\u0627', '\u0622', '\u064A'];
   var S = { pad: DEF_PAD.slice(), pos: null, size: null, open: false };

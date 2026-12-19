@@ -17,13 +17,13 @@ if (csBtn) csBtn.onclick = async function () {
   try {
     var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     var tab = tabs[0];
-    if (!tab || !/^https:/.test(tab.url || '')) { flash('افتح صفحة Poliwag الأول'); return; }
+    if (!tab || !/^https:/.test(tab.url || '')) { flash("Open the Poliwag page first"); return; }
     var res = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_SEGMENT_TEXT' }).catch(function () { return null; });
     var txt = res && res.text ? String(res.text) : '';
-    if (!txt.trim()) { flash('مفيش نص مصحح لسه — افتح السيجمنت من البار الأول'); return; }
+    if (!txt.trim()) { flash("No corrected text yet — open a segment first"); return; }
     await navigator.clipboard.writeText(txt);
-    flash('اتنسخ');
-  } catch (e) { flash('مقدرتش أنسخ'); }
+    flash("Copied");
+  } catch (e) { flash("Couldn't copy"); }
 };
 
 // ---- live correction inside the Poliwag page
@@ -31,22 +31,23 @@ if (csBtn) csBtn.onclick = async function () {
   var $ = function (i) { return document.getElementById(i); };
   var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   var tab = tabs[0], url = tab && tab.url;
-  if (!url || !/^https:/.test(url)) { $('where').textContent = 'افتح صفحة Poliwag الأول'; return; }
+  if (!url || !/^https:/.test(url)) { $('where').textContent = "Open the Poliwag page first"; return; }
   var origin = new URL(url).origin;
   $('where').textContent = new URL(url).host;
   async function render() {
     var ok = await chrome.permissions.contains({ origins: [origin + '/*'] });
     $('need').hidden = ok; $('active').hidden = !ok;
-    var r = await chrome.storage.local.get({ autoOn: true, panelOn: true });
-    $('live').checked = r.autoOn !== false; $('panelon').checked = r.panelOn !== false;
+    var r = await chrome.storage.local.get({ autoOn: true });
+    $('live').checked = r.autoOn !== false;
   }
   $('enable').onclick = async function () {
     $('err').textContent = '';
     try {
       var ok = await chrome.permissions.request({ origins: [origin + '/*'] });
-      if (!ok) { $('err').textContent = 'الإذن اترفض.'; return; }
+      if (!ok) { $('err').textContent = "Permission was declined."; return; }
       await chrome.runtime.sendMessage({ type: 'SYNC' });
-      await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['fix.js', 'autofix.js', 'panel.js'] }).catch(function () {});
+      await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['fix.js', 'autofix.js', 'bridge.js'] }).catch(function () {});
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
       chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
       chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['keys-bridge.js'] }).catch(function () {});
       render();
@@ -55,16 +56,15 @@ if (csBtn) csBtn.onclick = async function () {
   $('showbar').onclick = async function () {
     $('err').textContent = '';
     try {
-      await chrome.storage.local.set({ panelOn: true });
       var t = { tabId: tab.id, allFrames: true };
-      await chrome.scripting.executeScript({ target: t, files: ['fix.js', 'autofix.js', 'panel.js'] });
+      await chrome.scripting.executeScript({ target: t, files: ['fix.js', 'autofix.js', 'bridge.js'] });
       chrome.scripting.executeScript({ target: t, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
       chrome.scripting.executeScript({ target: t, files: ['keys-bridge.js'] }).catch(function () {});
-      $('err').style.color = '#1a7f37'; $('err').textContent = 'تم. البار فوق في الصفحة.';
-    } catch (e) { $('err').style.color = '#b42318'; $('err').textContent = 'مقدرتش: ' + String(e.message || e) + ' (دوس تفعيل في الموقع ده الأول)'; }
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
+      $('err').style.color = '#1a7f37'; $('err').textContent = "Done. The extension is active on this page.";
+    } catch (e) { $('err').style.color = '#b42318'; $('err').textContent = "Couldn't: " + String(e.message || e) + " (press Enable on this site first)"; }
   };
   $('live').onchange = function () { chrome.storage.local.set({ autoOn: $('live').checked }); };
-  $('panelon').onchange = function () { chrome.storage.local.set({ panelOn: $('panelon').checked }); };
   render();
 })();
 
@@ -82,10 +82,10 @@ if (csBtn) csBtn.onclick = async function () {
     box.innerHTML = '';
     [0, 1, 2, 4].forEach(function (i) {
       var row = document.createElement('div'); row.className = 'krow';
-      var name = document.createElement('span'); name.textContent = i >= 4 ? 'الكل (تشغيل القنوات التلاتة)' : 'قناة ' + i;
+      var name = document.createElement('span'); name.textContent = i >= 4 ? "All (play all three channels)" : "Channel " + i;
       var b = document.createElement('button'); b.className = 'sec kbtn'; b.textContent = label(get(i));
       b.onclick = function () {
-        b.textContent = 'اضغط زر…'; b.focus();
+        b.textContent = "Press a key…"; b.focus();
         function h(e) {
           e.preventDefault(); e.stopPropagation();
           document.removeEventListener('keydown', h, true);
@@ -99,7 +99,7 @@ if (csBtn) csBtn.onclick = async function () {
         }
         document.addEventListener('keydown', h, true);
       };
-      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('x'); x.title = 'مسح';
+      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('x'); x.title = "Clear";
       x.onclick = function () { put(i, ''); save(); draw(); };
       row.append(name, b, x); box.appendChild(row);
     });
@@ -165,19 +165,19 @@ if (csBtn) csBtn.onclick = async function () {
     return out.join('+');
   }
   function problem(c) {
-    if (!c) return '\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631';
+    if (!c) return "No shortcut";
     var mods = String(c).split('+').slice(0, -1);
-    if (!(mods.indexOf('Ctrl') >= 0 || mods.indexOf('Alt') >= 0 || mods.indexOf('Meta') >= 0)) return '\u0644\u0627\u0632\u0645 Alt \u0623\u0648 Ctrl \u0623\u0648 \u2318 \u0645\u0639 \u0627\u0644\u062d\u0631\u0641';
+    if (!(mods.indexOf('Ctrl') >= 0 || mods.indexOf('Alt') >= 0 || mods.indexOf('Meta') >= 0)) return "It needs Alt, Ctrl or Cmd with the key";
     var n = 0; keys.forEach(function (x) { if (x === c) n++; });
-    if (n > 1) return '\u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631 \u062f\u0647 \u0645\u0633\u062a\u0639\u0645\u0644 \u0644\u062a\u0627\u062c \u062a\u0627\u0646\u064a';
-    if (audio.indexOf(c) >= 0) return '\u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631 \u062f\u0647 \u0645\u0633\u062a\u0639\u0645\u0644 \u0644\u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u0635\u0648\u062a';
+    if (n > 1) return "That shortcut is already used by another tag";
+    if (audio.indexOf(c) >= 0) return "That shortcut is already used by a channel key";
     return '';
   }
   function save() { chrome.storage.local.set({ tagKeys: keys }); }
   function set(i, c) {
     var bak = keys[i]; keys[i] = c;
     var m = problem(c);
-    if (m) { keys[i] = bak; err.textContent = m + ' \u2014 \u0631\u062c\u0639\u062a\u0647 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646'; draw(); return; }
+    if (m) { keys[i] = bak; err.textContent = m + " — put back as it was"; draw(); return; }
     err.textContent = ''; save(); draw();
   }
   function draw() {
@@ -194,7 +194,7 @@ if (csBtn) csBtn.onclick = async function () {
         var c = comboOf(e); inp.value = pretty(c); set(i, c);
       };
       inp.onchange = function () { var c = parse(inp.value); if (c) set(i, c); else draw(); };
-      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('reset'); x.title = '\u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a';
+      var x = document.createElement('button'); x.className = 'sec'; x.innerHTML = PWT_ICON('reset'); x.title = "Default";
       x.onclick = function () {
         var bak = keys[i]; keys[i] = DEF[i];
         var m = problem(DEF[i]);
@@ -211,9 +211,9 @@ if (csBtn) csBtn.onclick = async function () {
       dinp.onfocus = function () { dinp.select(); };
       function setDel(c) {
         var m = problem(c);
-        if (!m && keys.indexOf(c) >= 0) m = 'الاختصار ده مستعمل لتاج';
-        if (!m && (c === del || c === copyK || c === pasteK) && c !== getV()) m = 'الاختصار ده مستعمل لاختصار تاني';
-        if (m) { err.textContent = m + ' — رجعته زي ما كان'; draw(); return; }
+        if (!m && keys.indexOf(c) >= 0) m = "That shortcut is already used by tag";
+        if (!m && (c === del || c === copyK || c === pasteK) && c !== getV()) m = "That shortcut is already used by another shortcut";
+        if (m) { err.textContent = m + " — put back as it was"; draw(); return; }
         setV(c); err.textContent = ''; draw();
       }
       dinp.onkeydown = function (e) {
@@ -223,13 +223,13 @@ if (csBtn) csBtn.onclick = async function () {
         setDel(comboOf(e));
       };
       dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
-      var dx = document.createElement('button'); dx.className = 'sec'; dx.innerHTML = PWT_ICON('reset'); dx.title = 'الافتراضي';
+      var dx = document.createElement('button'); dx.className = 'sec'; dx.innerHTML = PWT_ICON('reset'); dx.title = "Default";
       dx.onclick = function () { setV(ph); draw(); };
       drow.append(dname, dinp, dx); box.appendChild(drow);
     }
-    extraRow('del', 'مسح حرف', DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
-    extraRow('copy', 'نسخ', 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
-    extraRow('paste', 'لصق', 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
+    extraRow('del', "Delete a character", DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
+    extraRow('copy', "Copy", 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
+    extraRow('paste', "Paste", 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
   }
   draw();
 })();
@@ -261,29 +261,29 @@ if (csBtn) csBtn.onclick = async function () {
   function say(t, cls) { ms.textContent = t; ms.className = 'note ' + (cls || ''); }
   go.onclick = async function () {
     var list = parse(box.value);
-    if (!list.length) { say('مفيش أسماء توبيكس معروفة في النص', 'err'); return; }
+    if (!list.length) { say("No known topic names in that text", 'err'); return; }
     var unknown = String(box.value).split(/\r?\n/).filter(function (l) { var x = norm(l); return x && !MAP[keyOf(x)]; }).length;
-    say('بضيف ' + list.length + ' توبيك…');
+    say("Adding " + list.length + " topics…");
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs[0];
-      if (!tab) { say('افتح صفحة Poliwag الأول', 'err'); return; }
+      if (!tab) { say("Open the Poliwag page first", 'err'); return; }
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
-      if (!r) { say('الصفحة مش مستجيبة — اعمل refresh واستخدم «نسخ فقط» لو حبيت', 'err'); return; }
+      if (!r) { say("The page is not responding — reload it and use \"Copy only\" instead", 'err'); return; }
       if (r.failed) {
         var done = r.ok.length;
-        say('اتضاف ' + done + ' من ' + list.length + '. وقفت عند «' + r.failed.name + '»: ' + r.failed.reason, 'err');
+        say("Added " + done + " of " + list.length + ". Stopped at \"" + r.failed.name + '»: ' + r.failed.reason, 'err');
         return;
       }
       var noDesc = r.ok.filter(function (x) { return !x.desc; }).length;
-      say('اتضاف ' + r.ok.length + ' توبيك' + (noDesc ? ' (' + noDesc + ' من غير وصف — اكتبه بإيدك)' : ' بالوصف'), noDesc ? '' : 'ok');
-    } catch (e) { say('مقدرتش: ' + String(e.message || e), 'err'); }
+      say("Added " + r.ok.length + " topics" + (noDesc ? ' (' + noDesc + " with no description — type it yourself)" : " with their descriptions"), noDesc ? '' : 'ok');
+    } catch (e) { say("Couldn't: " + String(e.message || e), 'err'); }
   };
   cp.onclick = async function () {
     var list = parse(box.value);
-    if (!list.length) { say('مفيش أسماء توبيكس معروفة في النص', 'err'); return; }
+    if (!list.length) { say("No known topic names in that text", 'err'); return; }
     var txt = list.map(function (t) { return t.name + '\n' + t.desc; }).join('\n\n');
-    try { await navigator.clipboard.writeText(txt); say('اتنسخ — الصقه في Maven بإيدك', 'ok'); } catch (e) { say('مقدرتش أنسخ', 'err'); }
+    try { await navigator.clipboard.writeText(txt); say("Copied — paste it into Maven yourself", 'ok'); } catch (e) { say("Couldn't copy", 'err'); }
   };
 })();
 
@@ -328,7 +328,7 @@ if (csBtn) csBtn.onclick = async function () {
     var p = saved || { provider: 'gemini' };
     pv.value = p.provider || 'gemini';
     apply(p);
-    if (saved && saved.key) { st.textContent = 'مفتاح محفوظ'; st.className = 'note ok'; }
+    if (saved && saved.key) { st.textContent = "Key saved"; st.className = 'note ok'; }
   })();
   pv.onchange = function () { apply({ provider: pv.value }); st.textContent = ''; st.className = 'note'; };
   sv.onclick = function () {
@@ -340,7 +340,7 @@ if (csBtn) csBtn.onclick = async function () {
       base: ((bs.value.trim() || pr.base || '')).replace(/\/+$/, '')
     };
     chrome.storage.local.set({ ai: p }, function () {
-      st.textContent = p.key ? 'اتحفظ' : 'اتحفظ، بس المفتاح فاضي';
+      st.textContent = p.key ? "Saved" : "Saved, but the key is empty";
       st.className = 'note ' + (p.key ? 'ok' : 'err');
     });
   };
@@ -384,21 +384,21 @@ if (csBtn) csBtn.onclick = async function () {
   window.__parseAI = parseReply;
   btn.onclick = async function () {
     var p = await load();
-    if (!p || !p.key) { say('مفيش مفتاح AI. حط المفتاح في إعدادات الـ AI تحت، أو الصق التوبيكس في الخانة واستخدم Insert.', 'err'); return; }
+    if (!p || !p.key) { say("No AI key. Put the key in AI settings below, or paste the topics in the box and press Insert.", 'err'); return; }
     var pr = PRESET[p.provider] || {};
     var base = String(p.base || pr.base || '').replace(/\/+$/, '');
     var model = String(p.model || pr.model || '');
-    if (!base || !model) { say('إعدادات الـ AI ناقصة (Base URL أو الموديل)', 'err'); return; }
+    if (!base || !model) { say("AI settings are incomplete (Base URL or model)", 'err'); return; }
     btn.disabled = true;
     try {
-      say('بقرا كلام اليونت…');
+      say("Reading the unit text…");
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
-      if (!tab) { say('افتح صفحة Poliwag الأول', 'err'); return; }
+      if (!tab) { say("Open the Poliwag page first", 'err'); return; }
       var u = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_UNIT_TEXT' }).catch(function () { return null; });
       var text = u && u.text ? String(u.text).trim() : '';
-      if (!text) { say('مش لاقي كلام في الصفحة. افتح اليونت واستنى السيجمنتات تحمّل، وبعدين دوس تاني.', 'err'); return; }
+      if (!text) { say("No text found on the page. Open the unit, wait for the segments to load, then press again.", 'err'); return; }
       if (text.length > 24000) text = text.slice(0, 24000);
-      say('ببعت ' + text.length + ' حرف للـ AI…');
+      say("Sending " + text.length + " characters to the AI…");
       var res = await fetch(base + '/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + p.key },
@@ -410,14 +410,14 @@ if (csBtn) csBtn.onclick = async function () {
       });
       var raw = await res.text();
       if (!res.ok) {
-        var msg = 'الـ AI رفض (' + res.status + '): ' + norm(raw).slice(0, 170);
+        var msg = "The AI refused (" + res.status + '): ' + norm(raw).slice(0, 170);
         if (res.status === 404) {
           var cand = [], re404 = /models\/([A-Za-z0-9._-]+)/g, m4;
           while ((m4 = re404.exec(raw))) cand.push(m4[1]);
           var pick = null;
           for (var ci = 0; ci < cand.length; ci++) { if (cand[ci] !== model) { pick = cand[ci]; break; } }
           if (pick) {
-            msg = 'الموديل «' + model + '» مش متاح (404). جرّب «' + pick + '» — حطيته في خانة الموديل، دوس حفظ وجرب تاني.';
+            msg = "The model \"" + model + "\" is not available (404). Try \"" + pick + "\" — it is in the model box now, press Save and try again.";
             if (md) md.value = pick;
           }
         }
@@ -426,18 +426,18 @@ if (csBtn) csBtn.onclick = async function () {
       }
       var data = null; try { data = JSON.parse(raw); } catch (e) {}
       var reply = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
-      if (!reply) { say('رد غريب من الـ AI: ' + norm(raw).slice(0, 170), 'err'); return; }
+      if (!reply) { say("Odd reply from the AI: " + norm(raw).slice(0, 170), 'err'); return; }
       var list = parseReply(reply);
-      if (!list.length) { say('الـ AI رجّع أسماء مش من الـ 68: ' + norm(reply).slice(0, 170), 'err'); return; }
+      if (!list.length) { say("The AI returned names outside the 68: " + norm(reply).slice(0, 170), 'err'); return; }
       if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
-      say('بضيف ' + list.length + ' توبيك في Maven…');
+      say("Adding " + list.length + " topics in Maven…");
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
-      if (!r) { say('الصفحة مش مستجيبة. التوبيكس اتحطوا في الخانة — استخدم Insert أو انسخهم بإيدك.', 'err'); return; }
-      if (r.failed) { say('اتضاف ' + r.ok.length + ' من ' + list.length + '. وقفت عند «' + r.failed.name + '»: ' + r.failed.reason, 'err'); return; }
+      if (!r) { say("The page is not responding. The topics are in the box — press Insert or copy them yourself.", 'err'); return; }
+      if (r.failed) { say("Added " + r.ok.length + " of " + list.length + ". Stopped at \"" + r.failed.name + '»: ' + r.failed.reason, 'err'); return; }
       var noDesc = r.ok.filter(function (x) { return !x.desc; }).length;
-      say('اتضاف ' + r.ok.length + ' توبيك' + (noDesc ? ' (' + noDesc + ' من غير وصف — اكتبه بإيدك)' : ' بالوصف'), noDesc ? '' : 'ok');
+      say("Added " + r.ok.length + " topics" + (noDesc ? ' (' + noDesc + " with no description — type it yourself)" : " with their descriptions"), noDesc ? '' : 'ok');
     } catch (e) {
-      say('مقدرتش: ' + norm((e && e.message) || e), 'err');
+      say("Couldn't: " + norm((e && e.message) || e), 'err');
     } finally { btn.disabled = false; }
   };
 })();
@@ -490,24 +490,24 @@ async function pwtRunAllFrames(tabId, kind) {
   b.onclick = async function () {
     b.disabled = true;
     try {
-      m.textContent = 'بشتغل…'; m.className = 'note';
+      m.textContent = "Working…"; m.className = 'note';
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
-      if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
+      if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
       var r = await pwtRunAllFrames(tab.id, 'clean');
-      if (!r || !r.frames) { m.textContent = 'مفيش فريم مستجيب — اعمل refresh للصفحة'; m.className = 'note err'; return; }
-      if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = 'مفيش حاجة ليها Extend أو Merge'; m.className = 'note'; return; }
+      if (!r || !r.frames) { m.textContent = "No frame answered — reload the page"; m.className = 'note err'; return; }
+      if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = "Nothing to extend or merge"; m.className = 'note'; return; }
       var parts = [];
-      if (r.extended) parts.push('عملت Extend لـ ' + r.extended);
-      if (r.merged) parts.push('ودمجت ' + r.merged);
-      var line = parts.length ? parts.join(' و') : 'مفيش حاجة عملتها';
-      if (r.skipped && r.skipped.length) line += ' — سيبته: ' + r.skipped.length;
-      if (r.deadair) line += ' — صفوف سكوت: ' + r.deadair;
-      if (r.noaction) line += ' — من غير أزرار: ' + r.noaction;
-      if (r.failed && r.failed.length) line += ' — فشل: ' + r.failed.length;
+      if (r.extended) parts.push("Extended " + r.extended);
+      if (r.merged) parts.push("merged " + r.merged);
+      var line = parts.length ? parts.join(" and ") : "Nothing was done";
+      if (r.skipped && r.skipped.length) line += " — left alone: " + r.skipped.length;
+      if (r.deadair) line += " — silence rows: " + r.deadair;
+      if (r.noaction) line += " — rows with no buttons: " + r.noaction;
+      if (r.failed && r.failed.length) line += " — failed: " + r.failed.length;
       m.textContent = line;
       m.className = 'note ok';
     } catch (e) {
-      m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err';
+      m.textContent = "Couldn't: " + String(e.message || e); m.className = 'note err';
     } finally { b.disabled = false; }
   };
 })();
@@ -519,15 +519,15 @@ async function pwtRunAllFrames(tabId, kind) {
   b.onclick = async function () {
     b.disabled = true;
     try {
-      m.textContent = 'بشغل…'; m.className = 'note';
+      m.textContent = "Working…"; m.className = 'note';
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
-      if (!tab) { m.textContent = 'افتح صفحة Poliwag الأول'; m.className = 'note err'; return; }
+      if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
       var r = await pwtRunAllFrames(tab.id, 'accent');
-      if (!r || !r.frames) { m.textContent = 'مفيش فريم مستجيب — اعمل refresh'; m.className = 'note err'; return; }
-      if (r.filled) { m.textContent = 'اتحط Egyptian Arabic في ' + r.filled + ' خانة'; m.className = 'note ok'; return; }
-      var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || 'مش لاقي خانة Accent';
-      m.textContent = 'مسيبتهاش: ' + why; m.className = 'note err';
-    } catch (e) { m.textContent = 'مقدرتش: ' + String(e.message || e); m.className = 'note err'; }
+      if (!r || !r.frames) { m.textContent = "No frame answered — reload"; m.className = 'note err'; return; }
+      if (r.filled) { m.textContent = "Egyptian Arabic filled in " + r.filled + " fields"; m.className = 'note ok'; return; }
+      var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || "No Accent field found";
+      m.textContent = "Left alone: " + why; m.className = 'note err';
+    } catch (e) { m.textContent = "Couldn't: " + String(e.message || e); m.className = 'note err'; }
     finally { b.disabled = false; }
   };
 })();
@@ -550,7 +550,7 @@ async function pwtRunAllFrames(tabId, kind) {
       var inp = document.createElement('input');
       inp.type = 'text'; inp.className = 'tin'; inp.style.width = '100%';
       inp.value = vals[i] || '';
-      inp.placeholder = '\u0627\u0644\u062E\u0627\u0646\u0629 ' + (i + 1);
+      inp.placeholder = "Box " + (i + 1);
       inp.oninput = (function (k) { return function () { vals[k] = this.value; }; })(i);
       box.appendChild(inp);
     }
@@ -558,11 +558,11 @@ async function pwtRunAllFrames(tabId, kind) {
   sel.onchange = draw;
   save.onclick = function () {
     var out = vals.slice(0, +sel.value || 6).map(function (x) { return String(x || '').trim(); });
-    if (!out.some(function (x) { return x.length; })) { msg.textContent = '\u0627\u0643\u062A\u0628 \u062D\u0631\u0641 \u0641\u064A \u062E\u0627\u0646\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644'; msg.className = 'note err'; return; }
+    if (!out.some(function (x) { return x.length; })) { msg.textContent = "Type a letter in at least one box"; msg.className = 'note err'; return; }
     out = out.filter(function (x) { return x.length; });
     chrome.storage.local.set({ pwtPad: out });
     vals = out.slice(); sel.value = String(Math.min(out.length, 12)); draw();
-    msg.textContent = '\u0627\u062A\u062D\u0641\u0638\u062A ' + out.length + ' \u0632\u0631'; msg.className = 'note ok';
+    msg.textContent = "Saved " + out.length + " buttons"; msg.className = 'note ok';
   };
   draw();
 })();
@@ -605,32 +605,32 @@ async function pwtRunAllFrames(tabId, kind) {
   async function run() {
     var w = String(inp.value || '').trim();
     list.innerHTML = '';
-    if (!w) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0643\u0644\u0645\u0629 \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; return; }
-    msg.textContent = '\u0628\u064A\u062F\u0648\u0651\u0631...'; msg.className = 'note';
+    if (!w) { msg.textContent = "Type a word first"; msg.className = 'note err'; return; }
+    msg.textContent = "Searching…"; msg.className = 'note';
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0];
-      if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      if (!tab) throw new Error("No tab");
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: numFn, args: [w] });
       var rows = [];
       (res || []).forEach(function (r) { if (r && r.result) r.result.forEach(function (x) { rows.push(x); }); });
       rows.sort(function (a, b) { return (+a.n || 0) - (+b.n || 0); });
-      if (!rows.length) { msg.textContent = '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A'; msg.className = 'note'; if (window.__pwtShowPii) window.__pwtShowPii(false); return; }
+      if (!rows.length) { msg.textContent = "No segment has that word"; msg.className = 'note'; if (window.__pwtShowPii) window.__pwtShowPii(false); return; }
       var total = rows.reduce(function (a, x) { return a + x.c; }, 0);
       rows.forEach(function (x) {
         var b = document.createElement('button');
         b.className = 'sec'; b.style.display = 'flex'; b.style.justifyContent = 'space-between'; b.style.width = '100%'; b.style.marginTop = '6px';
-        b.innerHTML = '<span>\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + '</span><b style="color:#8fd0e8;font-size:11px">' + x.c + '</b>';
+        b.innerHTML = "<span>Segment " + x.n + '</span><b style="color:#8fd0e8;font-size:11px">' + x.c + '</b>';
         b.onclick = async function () {
           try { await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: jumpFn, args: [x.i, x.first, w.length] }); } catch (e) {}
         };
         list.appendChild(b);
       });
-      msg.textContent = rows.length + ' \u0633\u064A\u062C\u0645\u0646\u062A \u00B7 ' + total + ' \u0645\u0631\u0629';
+      msg.textContent = rows.length + " segments · " + total + " times";
       msg.className = 'note ok';
       if (window.__pwtShowPii) window.__pwtShowPii(true);
     } catch (e) {
-      msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err';
+      msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err';
     }
   }
   go.onclick = run;
@@ -647,9 +647,9 @@ async function pwtRunAllFrames(tabId, kind) {
     ['Alt+2', '[other_vocalization]', 'insertTag'],
     ['Alt+Q', '\u0622\u0622', 'insertTag'],
     ['Alt+W', '\u0627\u0645\u0645', 'insertTag'],
-    ['Alt+`', '\u0645\u0633\u062D \u062D\u0631\u0641', 'deleteChar'],
-    ['Alt+X', '\u0646\u0633\u062E', 'copySegment'],
-    ['Alt+C', '\u0644\u0635\u0642', 'pasteSegment']
+    ['Alt+`', "Delete a character", 'deleteChar'],
+    ['Alt+X', "Copy", 'copySegment'],
+    ['Alt+C', "Paste", 'pasteSegment']
   ];
   function runFn(name, arg) {
     var K = window.__pwKeys;
@@ -664,28 +664,50 @@ async function pwtRunAllFrames(tabId, kind) {
     b.onclick = async function () {
       try {
         var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+        var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
         var r = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', func: runFn, args: [it[2], it[1]] });
         var ok = (r || []).some(function (x) { return x && x.result; });
-        if (msg) { msg.textContent = ok ? ('\u062A\u0645: ' + it[1]) : '\u0627\u0641\u062A\u062D \u0635\u0641\u062D\u0629 \u0627\u0644\u064A\u0648\u0646\u062A \u0648\u0627\u062E\u062A\u0627\u0631 \u0633\u064A\u062C\u0645\u0646\u062A \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note ' + (ok ? 'ok' : 'err'); }
-      } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+        if (msg) { msg.textContent = ok ? ("Done: " + it[1]) : "Open the unit page and pick a segment first"; msg.className = 'note ' + (ok ? 'ok' : 'err'); }
+      } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
     };
     box.appendChild(b);
   });
 })();
 
-// ---- show / hide the floating words card on the page (By svmovo, Dec 18)
+// ---- show / hide the floating letters card on the page (By svmovo, Dec 18)
 (async function () {
   var on = document.getElementById('dockon'), off = document.getElementById('dockoff'), msg = document.getElementById('dockmsg');
   if (!on || !off) return;
-  function say(v) {
-    if (!msg) return;
-    msg.textContent = v ? '\u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0638\u0627\u0647\u0631\u0629 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062D\u0629' : '\u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0645\u062E\u0641\u064A\u0629';
-    msg.className = 'note ' + (v ? 'ok' : '');
+  var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+  var tab = tabs && tabs[0];
+  function say(t, cls) { if (msg) { msg.textContent = t; msg.className = 'note ' + (cls || ''); } }
+  async function live() {
+    if (!tab) return false;
+    try {
+      var r = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: function () {
+        var h = document.getElementById('pw-dock');
+        if (!h || !h.shadowRoot) return false;
+        var w = h.shadowRoot.getElementById('win');
+        return !!(w && !w.hidden);
+      } });
+      return !!(r && r[0] && r[0].result);
+    } catch (e) { return false; }
   }
-  try { var s = await chrome.storage.local.get({ pwtDockOpen: false }); say(!!s.pwtDockOpen); } catch (e) {}
-  on.onclick = function () { chrome.storage.local.set({ pwtDockOpen: true }); say(true); };
-  off.onclick = function () { chrome.storage.local.set({ pwtDockOpen: false }); say(false); };
+  try { var s = await chrome.storage.local.get({ pwtDockOpen: false }); say(s.pwtDockOpen ? 'The card is on the page' : 'The card is hidden', s.pwtDockOpen ? 'ok' : ''); } catch (e) {}
+  on.onclick = async function () {
+    if (!tab) { say('Open the Poliwag page first', 'err'); return; }
+    try {
+      await chrome.storage.local.set({ pwtDockOpen: true });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
+      await new Promise(function (r) { setTimeout(r, 250); });
+      if (await live()) say('The card is on the page. It stays there after you close this popup.', 'ok');
+      else say("Couldn't put the card on the page - open a Poliwag task page first.", 'err');
+    } catch (e) { say("Couldn't: " + String(e.message || e), 'err'); }
+  };
+  off.onclick = async function () {
+    try { await chrome.storage.local.set({ pwtDockOpen: false }); say('The card is hidden'); }
+    catch (e) { say("Couldn't: " + String(e.message || e), 'err'); }
+  };
 })();
 
 // ---- replace inside the unit, from the popup, with one undo (By svmovo, Dec 18)
@@ -725,10 +747,10 @@ async function pwtRunAllFrames(tabId, kind) {
   }
   go.onclick = async function () {
     var from = String(oldI.value || ''), to = String(newI.value || '');
-    if (!from) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0627\u0644\u0643\u0644\u0645\u0629 \u0627\u0644\u0642\u062F\u064A\u0645\u0629 \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; return; }
+    if (!from) { msg.textContent = "Type the old word first"; msg.className = 'note err'; return; }
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       tabId = tab.id;
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to] });
       last = []; var total = 0;
@@ -739,9 +761,9 @@ async function pwtRunAllFrames(tabId, kind) {
         var list = Array.isArray(s.pwtRules) ? s.pwtRules.slice() : [];
         if (!list.some(function (r) { return r && r.from === from && r.to === to; })) { list.push({ from: from, to: to }); await chrome.storage.local.set({ pwtRules: list }); }
       }
-      msg.textContent = total ? ('\u0627\u062A\u063A\u064A\u0651\u0631 ' + total + ' \u0633\u064A\u062C\u0645\u0646\u062A' + (perm && perm.checked ? ' \u00B7 \u0627\u062A\u062D\u0641\u0638\u062A \u0643\u0642\u0627\u0639\u062F\u0629 \u062F\u0627\u0626\u0645\u0629' : '')) : '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A';
+      msg.textContent = total ? ("Changed " + total + " segments" + (perm && perm.checked ? " · saved as a permanent rule" : '')) : "No segment has that word";
       msg.className = 'note ' + (total ? 'ok' : '');
-    } catch (e) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; }
+    } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
   undoB.onclick = async function () {
     if (!last.length || tabId == null) return;
@@ -752,8 +774,8 @@ async function pwtRunAllFrames(tabId, kind) {
         (r || []).forEach(function (x) { n += (x && x.result) || 0; });
       }
       last = []; undoB.disabled = true;
-      msg.textContent = '\u0631\u062C\u0639\u062A ' + n + ' \u0633\u064A\u062C\u0645\u0646\u062A'; msg.className = 'note ok';
-    } catch (e) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; }
+      msg.textContent = "Restored " + n + " segments"; msg.className = 'note ok';
+    } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
 })();
 
@@ -779,20 +801,20 @@ async function pwtRunAllFrames(tabId, kind) {
     return n;
   }
   btn.onclick = async function () {
-    if (msg) { msg.textContent = '\u0628\u064A\u0634\u062A\u063A\u0644...'; msg.className = 'note'; }
+    if (msg) { msg.textContent = "Working…"; msg.className = 'note'; }
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
       var total = 0, missing = false;
       (res || []).forEach(function (r) { if (r && r.result === -1) missing = true; else if (r && typeof r.result === 'number') total += r.result; });
       if (msg) {
-        msg.textContent = missing ? '\u0627\u0644\u0645\u0635\u062D\u062D \u0645\u0634 \u0645\u062D\u0645\u0651\u0644 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062D\u0629 \u062F\u064A'
-          : (total ? ('\u0627\u062A\u0635\u0644\u0651\u062D ' + total + ' \u0633\u064A\u062C\u0645\u0646\u062A') : '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0645\u062D\u062A\u0627\u062C \u062A\u0635\u0644\u064A\u062D');
+        msg.textContent = missing ? "The fixer is not loaded on this page"
+          : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
         msg.className = 'note ' + (total && !missing ? 'ok' : (missing ? 'err' : ''));
       }
-    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+    } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
 })();
 
@@ -813,8 +835,8 @@ async function pwtRunAllFrames(tabId, kind) {
         (r || []).forEach(function (x) { n += (x && x.result) || 0; });
       }
       last = []; undoB.disabled = true;
-      if (msg) { msg.textContent = '\u0631\u062C\u0639\u062A ' + n + ' \u0633\u064A\u062C\u0645\u0646\u062A'; msg.className = 'note ok'; }
-    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+      if (msg) { msg.textContent = "Restored " + n + " segments"; msg.className = 'note ok'; }
+    } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
   function piiMarkFn(word, type) {
     var MARK = /\{([a-z_]+)\|([^{}|\[\]]*)\}/g;
@@ -886,11 +908,11 @@ async function pwtRunAllFrames(tabId, kind) {
   }
   go.onclick = async function () {
     var word = String((document.getElementById('findw') || {}).value || '').trim();
-    if (!word) { if (msg) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0627\u0644\u0643\u0644\u0645\u0629 \u0641\u064A \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; } return; }
-    if (msg) { msg.textContent = '\u0628\u064A\u0639\u0644\u0651\u0645...'; msg.className = 'note'; }
+    if (!word) { if (msg) { msg.textContent = "Type the word in the search box first"; msg.className = 'note err'; } return; }
+    if (msg) { msg.textContent = "Marking…"; msg.className = 'note'; }
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       tabId = tab.id;
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: piiMarkFn, args: [word, 'name'] });
       last = []; var made = 0, segs = 0, skipped = 0;
@@ -903,11 +925,11 @@ async function pwtRunAllFrames(tabId, kind) {
       if (undoB) undoB.disabled = !last.length;
       if (msg) {
         msg.textContent = made
-          ? ('\u0627\u062A\u0639\u0644\u0651\u0645 ' + made + ' \u0645\u0631\u0629 \u0641\u064A ' + segs + ' \u0633\u064A\u062C\u0645\u0646\u062A' + (skipped ? (' \u00B7 \u0633\u064A\u0628\u062A ' + skipped + ' \u0645\u0639\u0644\u0651\u0645\u0629 \u0628\u0646\u0648\u0639 \u062A\u0627\u0646\u064A') : ''))
+          ? ("Marked " + made + " times in " + segs + " segments" + (skipped ? (" · skipped " + skipped + " already marked as another type") : ''))
           : '\u0645\u0641\u064A\u0634 \u062D\u0627\u062C\u0629 \u0627\u062A\u0639\u0644\u0651\u0645\u062A';
         msg.className = 'note ' + (made ? 'ok' : '');
       }
-    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+    } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
 })();
 
@@ -954,11 +976,11 @@ async function pwtRunAllFrames(tabId, kind) {
     return true;
   }
   go.onclick = async function () {
-    if (msg) { msg.textContent = '\u0628\u064A\u0641\u062D\u0635...'; msg.className = 'note'; }
+    if (msg) { msg.textContent = "Checking…"; msg.className = 'note'; }
     if (list) list.innerHTML = '';
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: preFn });
       var empty = [], sent = [], latin = [];
       (res || []).forEach(function (r) { var v = r && r.result; if (!v) return; empty = empty.concat(v.empty || []); sent = sent.concat(v.sent || []); latin = latin.concat(v.latin || []); });
@@ -970,18 +992,18 @@ async function pwtRunAllFrames(tabId, kind) {
         list.appendChild(b);
       }
       if (list) {
-        empty.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0645\u0641\u064A\u0634 \u0646\u0635', '\u0641\u0627\u0636\u064A', x.i); });
-        sent.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0645\u0641\u064A\u0634 sentiment', '\u2014', x.i); });
-        latin.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0643\u0644\u0645\u0627\u062A \u0644\u0627\u062A\u064A\u0646\u064A\u0629', String(x.count), x.i); });
+        empty.forEach(function (x) { row("Segment " + x.n + " — no text", "empty", x.i); });
+        sent.forEach(function (x) { row("Segment " + x.n + " — no sentiment", '\u2014', x.i); });
+        latin.forEach(function (x) { row("Segment " + x.n + " — Latin words", String(x.count), x.i); });
       }
       if (msg) {
         var bits = [];
-        if (empty.length) bits.push(empty.length + ' \u0645\u0646 \u063A\u064A\u0631 \u0646\u0635');
-        if (sent.length) bits.push(sent.length + ' \u0645\u0646 \u063A\u064A\u0631 sentiment');
-        if (latin.length) bits.push(latin.length + ' \u0641\u064A\u0647\u0645 \u0643\u0644\u0645\u0627\u062A \u0644\u0627\u062A\u064A\u0646\u064A\u0629');
-        msg.textContent = bits.length ? bits.join(' \u00B7 ') : '\u0643\u0644 \u062D\u0627\u062C\u0629 \u062A\u0645\u0627\u0645';
+        if (empty.length) bits.push(empty.length + " with no text");
+        if (sent.length) bits.push(sent.length + " with no sentiment");
+        if (latin.length) bits.push(latin.length + " have Latin words");
+        msg.textContent = bits.length ? bits.join(' \u00B7 ') : "Everything looks fine";
         msg.className = 'note ' + (bits.length ? 'ok' : '');
       }
-    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+    } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
 })();

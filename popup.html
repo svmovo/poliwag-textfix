@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>Poliwag Text Fix</title>
+<html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Poliwag Text Fix</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{width:460px;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;direction:rtl;background:#0d1522;color:#e6ecf5}
+body{width:460px;font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;direction:ltr;background:#0d1522;color:#e6ecf5}
 .wrap{position:relative;padding:16px 14px 18px;overflow:hidden;background:linear-gradient(180deg,#111c2b,#0a111c)}
 .blob{display:none}
 h1{position:relative;font-size:17px;font-weight:700;margin-bottom:12px;letter-spacing:.2px;color:#e6ecf5;opacity:.9}
@@ -11,7 +11,7 @@ h1{position:relative;font-size:17px;font-weight:700;margin-bottom:12px;letter-sp
  background:rgba(120,165,230,.06);border:1px solid rgba(150,190,235,.13);
  box-shadow:0 6px 18px rgba(0,0,0,.32)}
 .card-title{font-size:13.5px;font-weight:700;margin-bottom:10px;color:#e6ecf5;opacity:.88}
-.host{font-size:11px;color:#8695a8;direction:ltr;text-align:right;margin-bottom:8px}
+.host{font-size:11px;color:#8695a8;direction:ltr;text-align:left;margin-bottom:8px}
 .check{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:7px 0;color:#b4c0d0}
 .check input{appearance:none;width:17px;height:17px;border-radius:6px;flex:none;background:rgba(255,255,255,.05);border:1px solid rgba(150,190,235,.16);position:relative;cursor:pointer}
 .check input:checked{background:rgba(70,170,240,.6);border-color:rgba(120,200,255,.5)}
@@ -27,7 +27,7 @@ h1{position:relative;font-size:17px;font-weight:700;margin-bottom:12px;letter-sp
 .btn.hero .dot{width:9px;height:9px;border-radius:50%%;background:#7fd0ff;opacity:.85}
 .btn.copy{display:block;width:100%%;margin-bottom:14px;padding:12px;border-radius:16px;color:#e6ecf5;
  background:rgba(255,255,255,.05);border:1px solid rgba(150,190,235,.14);box-shadow:none}
-#topicsbox{width:100%%;height:96px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(150,190,235,.16);color:#e6ecf5;font:13px/1.6 "Segoe UI",Tahoma,sans-serif;direction:rtl;resize:vertical}
+#topicsbox{width:100%%;height:96px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(150,190,235,.16);color:#e6ecf5;font:13px/1.6 "Segoe UI",Tahoma,sans-serif;direction:ltr;resize:vertical}
 .trow{display:flex;gap:8px;margin-top:8px}
 .trow .btn{flex:1}
 .btn.ai{width:100%%;display:block;margin-bottom:10px;padding:13px;border-radius:16px;font-size:14px;font-weight:700;letter-spacing:.4px;color:#e6ecf5;
@@ -58,111 +58,110 @@ button{font-family:inherit}
 <div id="msg" class="ok"></div>
 
 <div class="card">
-<div class="card-title">تصحيح تلقائي جوه صفحة Poliwag</div>
+<div class="card-title">Live correction on the Poliwag page</div>
 <div class="host" id="where"></div>
-<div id="need" hidden><button class="btn" id="enable">تفعيل في الموقع ده</button></div>
+<div id="need" hidden><button class="btn" id="enable">Enable on this site</button></div>
 <div id="active" hidden>
-<label class="check"><input type="checkbox" id="live" checked> التصحيح التلقائي شغال</label>
-<label class="check"><input type="checkbox" id="panelon" checked> لوحة رقم السيجمنت (فيكس / استبدال) ظاهرة</label>
+<label class="check"><input type="checkbox" id="live" checked> Auto correction is on</label>
 </div>
 <button class="btn hero" id="showbar"><span class="dot"></span>Activate</button>
 <div id="err" class="err"></div>
 </div>
 
 <div class="card">
-<div class="card-title">النافذة العائمة على الصفحة</div>
-<div class="trow"><button class="btn" id="dockon">إظهار</button><button class="btn" id="dockoff">إخفاء</button></div>
-<div id="dockmsg" class="note">النافذة العائمة فيها لوحة الحروف وكلمات سريعة وبروضة الاستبدال. بتفضل على الصفحة زي ما سبتها، وبتفتكر مكانها وحجمها.</div>
+<div class="card-title">Floating letters card</div>
+<div class="trow"><button class="btn" id="dockon">Show</button><button class="btn" id="dockoff">Hide</button></div>
+<div id="dockmsg" class="note">The letters card floats on the Maven page and stays there after you close this popup. Drag it from any empty part, resize it from the corner, and it remembers where it was.</div>
 </div>
 
 <div class="card">
-<div class="card-title">تصليح الكل / نضّف التحذيرات</div>
-<div class="trow"><button class="btn" id="fixall">تصليح الكل</button><button class="btn" id="cleanw">نضّف التحذيرات</button></div>
+<div class="card-title">Fix All / Clean Up Warnings</div>
+<div class="trow"><button class="btn" id="fixall">Fix All</button><button class="btn" id="cleanw">Clean Up Warnings</button></div>
 <div id="fixmsg" class="note"></div>
-<div id="cleanmsg" class="note">بيشتغل على كل صف تحذير لوحده: Extend start / Extend end / Extend Forward / Extend Back حسب نص التحذير، وMerge للـ same-speaker splits الأقل من ثانيتين. بيسيب اللي فيه cuts mid-utterance واللي ناحيته مش واضحة ويقولهم. مفيش Dismiss ولا Not speech ولا Submit.</div>
+<div id="cleanmsg" class="note">Works on each warning row on its own: Extend start / Extend end / Extend Forward / Extend Back from the row's own wording, and Merge for same-speaker splits under 2 seconds. It leaves anything that cuts mid-utterance or has an unclear side and reports it. No Dismiss, no Not speech, no Submit.</div>
 </div>
 
 <div class="card">
-<div class="card-title">استبدال في اليونت</div>
-<div class="trow"><input id="repold" class="tin" type="text" style="flex:1;width:auto" placeholder="كلمة قديمة"><input id="repnew" class="tin" type="text" style="flex:1;width:auto" placeholder="كلمة جديدة"></div>
-<label class="check" style="margin-top:8px"><input type="checkbox" id="repperm"> خليها قاعدة دائمة</label>
-<div class="trow"><button class="btn" id="repgo">استبدال</button><button class="btn" id="repundo" disabled>رجوع</button></div>
-<div id="repmsg" class="note">بيستبدل الكلمة في كل سيجمنتات اليونت، ويقولك اتغير كام سيجمنت. «خليها قاعدة دائمة» بيخليها تتحول لوحدها في اليونتات الجاية. كله على الجهاز، مفيش أي حاجة بتطلع برة.</div>
+<div class="card-title">Replace in the unit</div>
+<div class="trow"><input id="repold" class="tin" type="text" style="flex:1;width:auto" placeholder="Old word"><input id="repnew" class="tin" type="text" style="flex:1;width:auto" placeholder="New word"></div>
+<label class="check" style="margin-top:8px"><input type="checkbox" id="repperm"> Save it as a permanent rule</label>
+<div class="trow"><button class="btn" id="repgo">Replace</button><button class="btn" id="repundo" disabled>Undo</button></div>
+<div id="repmsg" class="note">Replaces the word in every segment of the unit and tells you how many segments changed. "Save it as a permanent rule" also applies it to future units. Everything runs on this machine; nothing leaves the browser.</div>
 </div>
 
 <div class="card">
-<div class="card-title">بحث في اليونت</div>
-<div class="trow"><input id="findw" class="tin" type="text" style="flex:1;width:auto" placeholder="كلمة"><button class="btn" id="findgo">دوّر</button></div>
+<div class="card-title">Search in the unit</div>
+<div class="trow"><input id="findw" class="tin" type="text" style="flex:1;width:auto" placeholder="Word"><button class="btn" id="findgo">Search</button></div>
 <div id="findlist"></div>
-<div id="findmsg" class="note">بيدوّر في نص كل السيجمنتات، وبيديك رقم السيجمنت وعدد المرات. دوس على النتيجة يوديك للسيجمنت ويحدد الكلمة.</div>
-<div class="trow" id="piibar" hidden><button class="btn" id="piigo">علّم الكل PII — Name</button><button class="btn" id="piundo" disabled>رجوع</button></div>
+<div id="findmsg" class="note">Searches the text of every segment and gives you the segment number and how many times it appears. Click a result to jump to that segment and select the word.</div>
+<div class="trow" id="piibar" hidden><button class="btn" id="piigo">Mark all PII — Name</button><button class="btn" id="piundo" disabled>Undo</button></div>
 </div>
 
 <div class="card">
-<div class="card-title">قبل التسليم</div>
-<div class="trow"><button class="btn" id="prego">افحص اليونت</button></div>
+<div class="card-title">Before you submit</div>
+<div class="trow"><button class="btn" id="prego">Check the unit</button></div>
 <div id="prelist"></div>
-<div id="premsg" class="note">بيدور على تلات حاجات: سيجمنت من غير نص، سيجمنت من غير sentiment، وكلمات لاتينية جوه سيجمنت عربي. للقراءة بس — مش بيغيّر ولا بيمسح أي حاجة، ومفيش Submit.</div>
+<div id="premsg" class="note">Looks for three things: a segment with no text, a segment with no sentiment, and Latin words inside an Arabic segment. Read only — it never changes or deletes a segment, and it never presses Submit.</div>
 </div>
 
 <div class="card">
-<div class="card-title">الـ Accent</div>
-<button class="btn" id="accentgo">Egyptian Arabic</button>
-<div id="accentmsg" class="note">بيحط Egyptian Arabic في خانة الـ Accent بس، ومش بيلمس أي خانة تانية في Speaker Metadata.</div>
+<div class="card-title">Accent</div>
+<button class="btn" id="accentgo">Fill Egyptian Arabic</button>
+<div id="accentmsg" class="note">Fills the Accent field only, and touches nothing else in Speaker Metadata.</div>
 </div>
 
 <div class="card">
-<div class="card-title">إضافة التوبيكس</div>
+<div class="card-title">Add topics</div>
 <button class="btn ai" id="topicsai">Add Topics</button>
-<textarea id="topicsbox" placeholder="الصق التوبيكس هنا: اسم التوبيك، وتحته سطرين أو تلاتة وصف"></textarea>
-<div class="trow"><button class="btn" id="topicsgo">Insert</button><button class="btn" id="topicscopy">نسخ فقط</button></div>
+<textarea id="topicsbox" placeholder="Paste the topics here: the topic name, then two or three lines of description under it"></textarea>
+<div class="trow"><button class="btn" id="topicsgo">Insert</button><button class="btn" id="topicscopy">Copy only</button></div>
 <div id="topicsmsg" class="note"></div>
-<div class="note">Add Topics بيقرا كلام اليونت من الصفحة (نص بس، مفيش صوت) ويبعته للـ AI يرجع من ٣ لـ ٩ توبيكس على حسب الكلام ويحطهم لوحده. الخانة دي للّصق اليدوي لو مفيش مفتاح.</div>
+<div class="note">Add Topics reads the unit text from the page (text only, no audio), sends it to the AI, and gets back 3 to 9 topics from what the unit actually says, then fills them in. The box above is for pasting them yourself when there is no key.</div>
 </div>
 
 <div class="card">
-<div class="card-title">إعدادات الـ AI</div>
-<div class="krow"><span class="kname">المزوّد</span>
+<div class="card-title">AI settings</div>
+<div class="krow"><span class="kname">Provider</span>
 <select id="aiprov" class="tin" style="width:170px">
 <option value="gemini">Google Gemini</option>
 <option value="groq">Groq</option>
 <option value="openrouter">OpenRouter</option>
 <option value="openai">OpenAI</option>
-<option value="custom">مخصص</option>
+<option value="custom">Custom</option>
 </select></div>
-<div class="krow"><span class="kname">المفتاح</span><input id="aikey" type="password" class="tin" placeholder="API key" style="width:250px" dir="ltr"></div>
-<div class="krow"><span class="kname">الموديل</span><input id="aimodel" class="tin" style="width:250px" dir="ltr" placeholder="gemini-3.5-flash-lite"></div>
+<div class="krow"><span class="kname">Key</span><input id="aikey" type="password" class="tin" placeholder="API key" style="width:250px" dir="ltr"></div>
+<div class="krow"><span class="kname">Model</span><input id="aimodel" class="tin" style="width:250px" dir="ltr" placeholder="gemini-3.5-flash-lite"></div>
 <div id="aibasewrap" hidden><div class="krow"><span class="kname">Base URL</span><input id="aibase" class="tin" style="width:250px" dir="ltr"></div></div>
-<div class="trow"><button class="btn" id="aisave">حفظ</button></div>
-<div id="aistate" class="note">المفتاح بيتخزن على الجهاز بس، جو المتصفح.</div>
+<div class="trow"><button class="btn" id="aisave">Save</button></div>
+<div id="aistate" class="note">The key is stored on this machine only, inside the browser.</div>
 </div>
 <div class="card">
-<div class="card-title">اختصارات تشغيل/إيقاف الصوت لكل قناة</div>
-<label class="check"><input type="checkbox" id="keyson"> الاختصارات شغالة</label>
-<label class="check"><input type="checkbox" id="stopothers"> وقّف باقي القنوات لما أشغّل قناة</label>
+<div class="card-title">Play / pause keys for each channel</div>
+<label class="check"><input type="checkbox" id="keyson"> Shortcuts are on</label>
+<label class="check"><input type="checkbox" id="stopothers"> Pause the other channels when I play one</label>
 <div id="keyrows"></div>
-<div class="note">مش بتشتغل وانت بتكتب في أي خانة. دوس على الزر واختار الحرف اللي عايزه.</div>
+<div class="note">They do nothing while you are typing in a field. Click a key button, then press the key you want.</div>
 </div>
 
 <div class="card">
-<div class="card-title">لوحة الحروف في النافذة العائمة</div>
-<div class="krow"><span class="kname">عدد الأزرار</span><select id="padn" class="tin" style="width:90px"></select></div>
+<div class="card-title">Letters on the floating card</div>
+<div class="krow"><span class="kname">Buttons</span><select id="padn" class="tin" style="width:90px"></select></div>
 <div id="padslots" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px"></div>
-<div class="trow"><button class="btn" id="padsave">حفظ اللوحة</button></div>
-<div id="padmsg" class="note">اكتب في كل خانة حرف أو كلمة، واحفظ. الأزرار دي هي اللي هتظهر في النافذة العائمة على صفحة Maven، وكل زر بيحط اللي فيه مكان المؤشر في السيجمنت اللي واقف عليه.</div>
+<div class="trow"><button class="btn" id="padsave">Save the pad</button></div>
+<div id="padmsg" class="note">Put a letter or a word in each box and save. Those are the buttons that appear on the floating card on the Maven page, and each one drops its text at the cursor in the segment you are on.</div>
 </div>
 
 <div class="card">
-<div class="card-title">الاختصارات كأزرار</div>
+<div class="card-title">Shortcuts as buttons</div>
 <div id="scbtns" class="trow" style="flex-wrap:wrap"></div>
-<div id="scmsg" class="note">نفس اختصارات Alt، بس كأزرار: بتحط النص في السيجمنت اللي كان فيه المؤشر.</div>
+<div id="scmsg" class="note">The same Alt shortcuts, as buttons: they put the text into the segment that had the cursor.</div>
 </div>
 
 <div class="card">
-<div class="card-title">اختصارات التاجات</div>
+<div class="card-title">Tag shortcuts</div>
 <div id="tagrows"></div>
 <div id="tagerr" class="err"></div>
-<div class="note">دوس على الخانة وبعدين اضغط الاختصار اللي عايزه. لازم يكون معاه Alt أو Ctrl أو ⌘. التاج بيتحط في السيجمنت عند مكان المؤشر.</div>
+<div class="note">Click the box, then press the shortcut you want. It has to include Alt, Ctrl or Cmd. The tag goes into the segment at the cursor.</div>
 </div>
 
 <div class="foot">By svmovo</div>

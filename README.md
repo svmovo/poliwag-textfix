@@ -117,3 +117,8 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 ## v1.19.10
 - Bulk PII from the search block: under the search results there is a name field and a button «علّم الكل PII — Name». It marks that word as a Name everywhere in the unit in one pass — whole word only (سامي is marked, سامية is not; a leading و or ف still counts), skipping anything already marked as a PII of another type and reporting how many it skipped. It says how many marks it made and in how many segments, and one «رجوع» undoes the whole pass.
 - A read-only «قبل التسليم» card next to بحث: it lists every segment whose text is empty after trimming, every segment whose sentiment is still empty, and how many Latin-script words sit inside segments that are mostly Arabic. Each row jumps to its segment. It never changes or deletes a segment, and it never presses Submit. By svmovo
+## v1.19.11
+- The bar that used to sit at the top of the Maven page is gone completely. Nothing is drawn on the page any more except the letters card.
+- The letters card is the floating window: press Show in the popup and it mounts on the Maven page and stays there after you close the popup. Drag it from any empty part, resize it from the corner, and it remembers its position and size. No header.
+- Everything else lives in the popup that opens from the toolbar icon: channels, Fix All / Clean Up Warnings, search in the unit, replace, the pad setup, the before-submit check, topics and shortcuts.
+- All controls and labels are English now. Only the content stays Arabic: the letters on the pad, the word chips and anything you type. By svmovo

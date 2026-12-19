@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Poliwag Text Fix v1.19.10",
+  "name": "Poliwag Text Fix v1.19.11",
   "short_name": "Text Fix",
-  "version": "1.19.10",
-  "version_name": "V1.19.10 by svmovo",
+  "version": "1.19.11",
+  "version_name": "V1.19.11 by svmovo",
   "description": "Paste text and get it corrected instantly, or let it fix the Poliwag text box live. By svmovo.",
   "author": "svmovo",
   "permissions": [
@@ -82,10 +82,19 @@
       "js": [
         "fix.js",
         "autofix.js",
-        "panel.js",
-        "dock.js"
+        "bridge.js"
       ],
       "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.appen-maven.com/*"
+      ],
+      "js": [
+        "dock.js"
+      ],
+      "all_frames": false,
       "run_at": "document_idle"
     }
   ]

@@ -109,7 +109,7 @@
       var bs = scopes[i].querySelectorAll('button, [role="button"], [role="switch"], input[type="checkbox"]');
       for (var j = 0; j < bs.length; j++) {
         var b = bs[j];
-        if (b.closest('#poliwag-assistance-bar') || b.closest('pw-textfix-panel') || b.closest('pw-dock')) continue;
+        if (b.closest('#poliwag-assistance-bar') || b.closest('pw-dock')) continue;
         var lab = (b.getAttribute('aria-label') || '') + ' ' + (b.title || '') + ' ' + (b.getAttribute('data-action') || '') + ' ' + (typeof b.className === 'string' ? b.className : '');
         if (MUTE_RE.test(lab)) return b;
       }
@@ -214,7 +214,7 @@
   }
   function codeOf(e) { return (e.code || '').replace(/^Numpad(\d)$/, 'Digit$1'); }
   function inBar(e) {
-    try { var p = e.composedPath ? e.composedPath() : []; for (var i = 0; i < p.length; i++) if (p[i] && (p[i].id === 'pw-textfix-panel' || p[i].id === 'pw-dock')) return true; } catch (x) {}
+    try { var p = e.composedPath ? e.composedPath() : []; for (var i = 0; i < p.length; i++) if (p[i] && p[i].id === 'pw-dock') return true; } catch (x) {}
     return false;
   }
   function isDigitKey(e) { return /^(Digit|Numpad)\d$/.test(e.code || ''); }
@@ -295,10 +295,31 @@
     var t = e.target;
     if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) hoverTa = t;
   }, true);
+  function frameField() {
+    var ds = docsK();
+    for (var i = 0; i < ds.length; i++) {
+      if (ds[i] === document) continue;
+      var a = null;
+      try { a = ds[i].activeElement; } catch (e) { a = null; }
+      if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
+    }
+    return null;
+  }
+  function hookFrames() {
+    docsK().forEach(function (d) {
+      if (d === document || d.__pwtHooked) return;
+      d.__pwtHooked = true;
+      try { d.addEventListener('focusin', function (e) { var t = e.target; if (t && t.tagName === 'TEXTAREA') lastTa = t; }, true); } catch (x) {}
+      try { d.addEventListener('pointermove', function (e) { var t = e.target; if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) hoverTa = t; }, true); } catch (x) {}
+    });
+  }
+  setInterval(hookFrames, 1500);
   function targetTa(fromDock) {
     if (fromDock && hoverTa && hoverTa.isConnected) return hoverTa;
     var a = document.activeElement;
     if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
+    var f = frameField();
+    if (f) return f;
     return (lastTa && lastTa.isConnected) ? lastTa : null;
   }
   window.addEventListener('focusin', function (e) { var t = e.target; if (t && t.tagName === 'TEXTAREA') lastTa = t; }, true);
@@ -321,6 +342,8 @@
   function activeTa() {
     var a = document.activeElement;
     if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT')) return a;
+    var f = frameField();
+    if (f) return f;
     return (lastTa && lastTa.isConnected) ? lastTa : null;
   }
   function copySegment(fromDock) {

@@ -133,14 +133,14 @@
   }
   function toggleMute(k) {
     var b = muteBtn(k), on;
-    if (b) { on = btnMuted(b); b.click(); toast('\u0642\u0646\u0627\u0629 ' + (k + 1) + (on ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
+    if (b) { on = btnMuted(b); b.click(); toast("Channel " + (k + 1) + (on ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
     var ms = allMedia();
-    if (ms.length >= 2 && ms[k]) { ms[k].muted = !ms[k].muted; toast('\u0642\u0646\u0627\u0629 ' + (k + 1) + (ms[k].muted ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
-    toast('\u0645\u0641\u064a\u0634 \u0643\u062a\u0645 \u0644\u0644\u0642\u0646\u0627\u0629 ' + (k + 1));
+    if (ms.length >= 2 && ms[k]) { ms[k].muted = !ms[k].muted; toast("Channel " + (k + 1) + (ms[k].muted ? ' \uD83D\uDD0A' : ' \uD83D\uDD08')); return true; }
+    toast("No mute for channel " + (k + 1));
     return false;
   }
   function toggleChannel(k) {
-    if (k > 2) { toast('فيه تلات قنوات بس'); return false; }
+    if (k > 2) { toast("Only three channels exist"); return false; }
     var a = setMute(1 - k, true), b = setMute(k, false);
     var prev = cfg.stopOthers;
     if (a) cfg.stopOthers = false;
@@ -152,29 +152,29 @@
     var rws = ms.length >= 2 ? [] : segRows();
     if (rowsHaveChannels(rws)) {
       var pr = pickRow(rws, k, curRowK());
-      if (!pr) { toast('مفيش سيجمنت على قناة ' + k); return false; }
+      if (!pr) { toast("No segment on channel " + k); return false; }
       var pb = rowBtn(pr), was = btnPlaying(pb);
       if (!was && cfg.stopOthers) stopRowsExcept(rws, [pb]);
-      pb.click(); toast('قناة ' + k + (was ? ' ⏸' : ' ▶'));
+      pb.click(); toast("Channel " + k + (was ? ' ⏸' : ' ▶'));
       return true;
     }
     if (ms.length >= 2) target = ms[k] || null;
     else {
       var lb = laneButton(lanes()[k] || null);
-      if (lb) { lb.click(); toast('قناة ' + k); return true; }
+      if (lb) { lb.click(); toast("Channel " + k); return true; }
       if (ms.length === 1 && k === 0) target = ms[0];
     }
     if (!target) {
       var lb2 = lanes()[k] ? laneButton(lanes()[k]) : null;
-      if (lb2) { lb2.click(); toast('قناة ' + k); return true; }
-      toast(ms.length === 1 ? 'ملف صوت واحد بس، مش قادر أفصل القنوات' : 'مش لاقي صوت للقناة ' + k);
+      if (lb2) { lb2.click(); toast("Channel " + k); return true; }
+      toast(ms.length === 1 ? "One audio file only - cannot split the channels" : "No audio for channel " + k);
       return false;
     }
     if (target.paused) {
       if (cfg.stopOthers) ms.forEach(function (m) { if (m !== target && !m.paused) m.pause(); });
-      var p = target.play(); if (p && p.catch) p.catch(function () { toast('المتصفح منع التشغيل'); });
-      toast('قناة ' + k + ' ▶');
-    } else { target.pause(); toast('قناة ' + k + ' ⏸'); }
+      var p = target.play(); if (p && p.catch) p.catch(function () { toast("The browser blocked playback"); });
+      toast("Channel " + k + ' ▶');
+    } else { target.pause(); toast("Channel " + k + ' ⏸'); }
     return true;
   }
   function toggleAll() { for (var ci = 0; ci < 3; ci++) setMute(ci, false); return toggleAll0(); }
@@ -187,21 +187,21 @@
       chans.sort();
       var picks = chans.map(function (c) { return pickRow(rws0, c, cur0); }).filter(Boolean).map(rowBtn);
       var playing = rws0.map(rowBtn).filter(function (b) { return b && btnPlaying(b); });
-      if (playing.length >= picks.length && playing.length) { playing.forEach(function (b) { b.click(); }); toast('الكل ⏸'); }
-      else if (playing.length) { picks.forEach(function (b) { if (!btnPlaying(b)) b.click(); }); toast('الكل ▶'); }
-      else { picks.forEach(function (b) { b.click(); }); toast('الكل ▶ (' + picks.length + ')'); }
+      if (playing.length >= picks.length && playing.length) { playing.forEach(function (b) { b.click(); }); toast("All paused"); }
+      else if (playing.length) { picks.forEach(function (b) { if (!btnPlaying(b)) b.click(); }); toast("All playing"); }
+      else { picks.forEach(function (b) { b.click(); }); toast("All playing (" + picks.length + ')'); }
       return picks.length > 0;
     }
     if (ms.length) {
       var anyPlaying = ms.every(function (m) { return !m.paused; });
-      if (anyPlaying) { ms.forEach(function (m) { if (!m.paused) m.pause(); }); toast('الكل ⏸'); }
-      else { ms.forEach(function (m) { if (!m.paused) return; var p = m.play(); if (p && p.catch) p.catch(function () {}); }); toast('الكل ▶'); }
+      if (anyPlaying) { ms.forEach(function (m) { if (!m.paused) m.pause(); }); toast("All paused"); }
+      else { ms.forEach(function (m) { if (!m.paused) return; var p = m.play(); if (p && p.catch) p.catch(function () {}); }); toast("All playing"); }
       return true;
     }
     var ls = lanes(), n = 0;
     ls.forEach(function (l) { var b = laneButton(l); if (b) { b.click(); n++; } });
-    if (n) { toast('الكل (' + n + ' قناة)'); return true; }
-    toast('مش لاقي صوت'); return false;
+    if (n) { toast("All (" + n + " channels)"); return true; }
+    toast("No audio found"); return false;
   }
   function typing(e) {
     var t = (e.composedPath && e.composedPath()[0]) || e.target;
@@ -326,7 +326,7 @@
   // ---- delete one character before the cursor in the focused segment (By svmovo, Dec 13)
   function deleteChar(fromDock) {
     var ta = targetTa(fromDock);
-    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    if (!ta) { toast("Click inside a segment first"); return false; }
     var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
     if (a === b && a === 0) return true;
     var s0 = a === b ? a - 1 : a;
@@ -348,20 +348,20 @@
   }
   function copySegment(fromDock) {
     var ta = fromDock ? targetTa(true) : activeTa();
-    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    if (!ta) { toast("Click inside a segment first"); return false; }
     var a = ta.selectionStart == null ? 0 : ta.selectionStart, b = ta.selectionEnd == null ? ta.value.length : ta.selectionEnd;
     var txt = (b > a) ? ta.value.slice(a, b) : ta.value;
-    if (!txt) { toast('مفيش نص'); return false; }
+    if (!txt) { toast("No text"); return false; }
     try { navigator.clipboard.writeText(txt); } catch (x) {}
-    toast('اتنسخ');
+    toast("Copied");
     return true;
   }
   function pasteSegment(fromDock) {
     var ta = fromDock ? targetTa(true) : activeTa();
-    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    if (!ta) { toast("Click inside a segment first"); return false; }
     try {
       navigator.clipboard.readText().then(function (txt) {
-        if (!txt) { toast('الكليبورد فاضي'); return; }
+        if (!txt) { toast("The clipboard is empty"); return; }
         var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
         var nv = v.slice(0, a) + txt + v.slice(b), pos = a + txt.length;
         var win = ta.ownerDocument.defaultView || window;
@@ -369,14 +369,14 @@
         ta.dispatchEvent(new win.Event('input', { bubbles: true }));
         ta.dispatchEvent(new win.Event('change', { bubbles: true }));
         try { ta.focus(); ta.setSelectionRange(pos, pos); } catch (x) {}
-        toast('اتلصق');
-      }, function () { toast('المتصفح منع القراءة من الكليبورد'); });
-    } catch (x) { toast('مش قادر أقرا الكليبورد'); }
+        toast("Pasted");
+      }, function () { toast("The browser blocked clipboard reading"); });
+    } catch (x) { toast("Couldn't read the clipboard"); }
     return true;
   }
   function insertTag(tag, fromDock) {
     var ta = targetTa(fromDock);
-    if (!ta) { toast('اضغط جوه نص السيجمنت الأول'); return false; }
+    if (!ta) { toast("Click inside a segment first"); return false; }
     var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
     var before = v.slice(0, a), after = v.slice(b);
     var ins = (before && !/\s$/.test(before) ? ' ' : '') + tag + (after && /^\s/.test(after) ? '' : ' ');
@@ -392,7 +392,7 @@
   // ---- raw insert: exactly the text, no spaces added (pad letters go inside a word) (By svmovo, Dec 18)
   function insertRaw(text, fromDock) {
     var ta = targetTa(fromDock);
-    if (!ta) { toast('\u0627\u0636\u063A\u0637 \u062C\u0648\u0647 \u0646\u0635 \u0627\u0644\u0633\u064A\u062C\u0645\u0646\u062A \u0627\u0644\u0623\u0648\u0644'); return false; }
+    if (!ta) { toast("Click inside a segment first"); return false; }
     var v = ta.value, a = ta.selectionStart == null ? v.length : ta.selectionStart, b = ta.selectionEnd == null ? a : ta.selectionEnd;
     var nv = v.slice(0, a) + text + v.slice(b), pos = a + String(text).length;
     var win = ta.ownerDocument.defaultView || window;

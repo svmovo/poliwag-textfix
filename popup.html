@@ -58,6 +58,16 @@ button{font-family:inherit}
 <div id="msg" class="ok"></div>
 
 <div class="card">
+<div class="card-title">Channels</div>
+<label class="check"><input type="checkbox" id="keyson"> Shortcuts are on</label>
+<label class="check"><input type="checkbox" id="stopothers"> Pause the other channel when I play one</label>
+<div id="keyrows"></div>
+<div class="trow"><button class="btn" id="swapch">Swap channels 0 and 1</button></div>
+<div id="swapmsg" class="note">Channel 0 is key 1 and channel 1 is key 2. Swap flips both together: channel 0 on key 2 and channel 1 on key 1. Key 4 plays both channels.</div>
+<div class="note">They do nothing while you are typing in a field. Click a key button, then press the key you want.</div>
+</div>
+
+<div class="card">
 <div class="card-title">Live correction on the Poliwag page</div>
 <div class="host" id="where"></div>
 <div id="need" hidden><button class="btn" id="enable">Enable on this site</button></div>
@@ -134,13 +144,6 @@ button{font-family:inherit}
 <div id="aibasewrap" hidden><div class="krow"><span class="kname">Base URL</span><input id="aibase" class="tin" style="width:250px" dir="ltr"></div></div>
 <div class="trow"><button class="btn" id="aisave">Save</button></div>
 <div id="aistate" class="note">The key is stored on this machine only, inside the browser.</div>
-</div>
-<div class="card">
-<div class="card-title">Play / pause keys for each channel</div>
-<label class="check"><input type="checkbox" id="keyson"> Shortcuts are on</label>
-<label class="check"><input type="checkbox" id="stopothers"> Pause the other channels when I play one</label>
-<div id="keyrows"></div>
-<div class="note">They do nothing while you are typing in a field. Click a key button, then press the key you want.</div>
 </div>
 
 <div class="card">

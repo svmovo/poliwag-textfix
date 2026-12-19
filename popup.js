@@ -82,7 +82,7 @@ if (csBtn) csBtn.onclick = async function () {
     box.innerHTML = '';
     [0, 1, 2, 4].forEach(function (i) {
       var row = document.createElement('div'); row.className = 'krow';
-      var name = document.createElement('span'); name.textContent = i >= 4 ? "All (play all three channels)" : "Channel " + i;
+      var name = document.createElement('span'); name.textContent = i >= 4 ? "All channels" : "Channel " + i;
       var b = document.createElement('button'); b.className = 'sec kbtn'; b.textContent = label(get(i));
       b.onclick = function () {
         b.textContent = "Press a key…"; b.focus();
@@ -104,6 +104,12 @@ if (csBtn) csBtn.onclick = async function () {
       row.append(name, b, x); box.appendChild(row);
     });
   }
+  var sw = document.getElementById('swapch'), swm = document.getElementById('swapmsg');
+  if (sw) sw.onclick = function () {
+    var a = s.keysMap[0]; s.keysMap[0] = s.keysMap[1]; s.keysMap[1] = a;
+    save(); draw();
+    if (swm) swm.textContent = 'Channel 0 is key ' + label(get(0)) + ' and channel 1 is key ' + label(get(1)) + '. Key 4 plays both channels.';
+  };
   var on = document.getElementById('keyson'), so = document.getElementById('stopothers');
   on.checked = s.keysOn; so.checked = s.stopOthers;
   on.onchange = function () { chrome.storage.local.set({ keysOn: on.checked }); };

@@ -2,7 +2,7 @@
 (function () {
   if (window.__pwKeysBridge) return;
   window.__pwKeysBridge = true;
-  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC' };
+  var DEF = { keysOn: true, keysMap: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, keysAll: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC', nsKey: 'Alt+KeyE' };
   function push() {
     chrome.storage.local.get(DEF, function (r) {
       var OLDTAG = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
@@ -11,7 +11,8 @@
       var dk = (typeof r.delKey === 'string' && r.delKey) ? r.delKey : DEF.delKey; if (dk === 'Alt+Digit6') dk = DEF.delKey;
       var ck = (typeof r.copyKey === 'string' && r.copyKey) ? r.copyKey : DEF.copyKey; if (ck === 'Alt+Digit7') ck = DEF.copyKey;
       var pk = (typeof r.pasteKey === 'string' && r.pasteKey) ? r.pasteKey : DEF.pasteKey; if (pk === 'Alt+Digit8') pk = DEF.pasteKey;
-      document.dispatchEvent(new CustomEvent('pwkeys-config', { detail: JSON.stringify({ on: r.keysOn, keys: (/^Digit1,Digit2,(Digit3,Digit4|Digit3,|,)$/.test(r.keysMap.join()) ? DEF.keysMap : r.keysMap), stopOthers: r.stopOthers, all: r.keysAll, tagKeys: tk, delKey: dk, copyKey: ck, pasteKey: pk }) }));
+      var nk = (typeof r.nsKey === 'string' && r.nsKey) ? r.nsKey : DEF.nsKey;
+      document.dispatchEvent(new CustomEvent('pwkeys-config', { detail: JSON.stringify({ on: r.keysOn, keys: (/^Digit1,Digit2,(Digit3,Digit4|Digit3,|,)$/.test(r.keysMap.join()) ? DEF.keysMap : r.keysMap), stopOthers: r.stopOthers, all: r.keysAll, tagKeys: tk, delKey: dk, copyKey: ck, pasteKey: pk, nsKey: nk }) }));
     });
   }
   push();

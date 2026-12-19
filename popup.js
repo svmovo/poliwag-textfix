@@ -5,7 +5,8 @@ var PWT_ICON = function (name) {
     reset: '<path d="M3.5 6.2A5.5 5.5 0 1 1 3.2 9.6"/><path d="M3.2 3.2v3.2h3.2"/>',
     del: '<path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h8l3 4-3 4h-8A1.5 1.5 0 0 1 3 10.5z"/><path d="M7.5 6.5l3 3M10.5 6.5l-3 3"/>',
     copy: '<rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/>',
-    paste: '<rect x="3.5" y="3.2" width="9" height="10.3" rx="1.5"/><path d="M6 3.2v-.7c0-.7.6-1.3 1.3-1.3h1.4c.7 0 1.3.6 1.3 1.3v.7"/>'
+    paste: '<rect x="3.5" y="3.2" width="9" height="10.3" rx="1.5"/><path d="M6 3.2v-.7c0-.7.6-1.3 1.3-1.3h1.4c.7 0 1.3.6 1.3 1.3v.7"/>',
+    ns: '<path d="M3 6.5v3A1.5 1.5 0 0 0 4.5 11h7A1.5 1.5 0 0 0 13 9.5v-3"/><path d="M8 2.5v5.5"/><path d="M6 6l2 2 2-2"/>'
   }[name] || '';
   return '<svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 };
@@ -26,45 +27,39 @@ if (csBtn) csBtn.onclick = async function () {
   } catch (e) { flash("Couldn't copy"); }
 };
 
-// ---- live correction inside the Poliwag page
+// ---- Activate: the site permission, then the arrow and the panel on the page (By svmovo, Dec 20)
 (async function () {
   var $ = function (i) { return document.getElementById(i); };
+  var btn = $('showbar'); if (!btn) return;
   var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
   var tab = tabs[0], url = tab && tab.url;
-  if (!url || !/^https:/.test(url)) { $('where').textContent = "Open the Poliwag page first"; return; }
+  if (!url || !/^https:/.test(url)) { $('where').textContent = "Open the Poliwag page first"; btn.disabled = true; return; }
   var origin = new URL(url).origin;
   $('where').textContent = new URL(url).host;
-  async function render() {
-    var ok = await chrome.permissions.contains({ origins: [origin + '/*'] });
-    $('need').hidden = ok; $('active').hidden = !ok;
-    var r = await chrome.storage.local.get({ autoOn: true });
-    $('live').checked = r.autoOn !== false;
+  async function has() { try { return await chrome.permissions.contains({ origins: [origin + '/*'] }); } catch (e) { return false; } }
+  async function render() { btn.textContent = (await has()) ? 'Activate' : 'Enable on this site'; }
+  async function inject() {
+    var t = { tabId: tab.id, allFrames: true };
+    await chrome.scripting.executeScript({ target: t, files: ['fix.js', 'bridge.js'] });
+    chrome.scripting.executeScript({ target: t, files: ['maint.js'] }).catch(function () {});
+    chrome.scripting.executeScript({ target: t, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
+    chrome.scripting.executeScript({ target: t, files: ['keys-bridge.js'] }).catch(function () {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['panel.js'] }).catch(function () {});
   }
-  $('enable').onclick = async function () {
+  btn.onclick = async function () {
     $('err').textContent = '';
     try {
-      var ok = await chrome.permissions.request({ origins: [origin + '/*'] });
-      if (!ok) { $('err').textContent = "Permission was declined."; return; }
-      await chrome.runtime.sendMessage({ type: 'SYNC' });
-      await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['fix.js', 'autofix.js', 'bridge.js'] }).catch(function () {});
-      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
-      chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
-      chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['keys-bridge.js'] }).catch(function () {});
+      if (!(await has())) {
+        var got = await chrome.permissions.request({ origins: [origin + '/*'] });
+        if (!got) { $('err').style.color = '#f0a6b0'; $('err').textContent = "Permission was declined."; return; }
+        await chrome.runtime.sendMessage({ type: 'SYNC' });
+      }
+      await inject();
+      $('err').style.color = '#8fd0e8'; $('err').textContent = "Done. The arrow is on the page.";
       render();
-    } catch (e) { $('err').textContent = String(e.message || e); }
+    } catch (e) { $('err').style.color = '#f0a6b0'; $('err').textContent = "Couldn't: " + String(e && e.message || e); }
   };
-  $('showbar').onclick = async function () {
-    $('err').textContent = '';
-    try {
-      var t = { tabId: tab.id, allFrames: true };
-      await chrome.scripting.executeScript({ target: t, files: ['fix.js', 'autofix.js', 'bridge.js'] });
-      chrome.scripting.executeScript({ target: t, world: 'MAIN', files: ['keys-main.js'] }).catch(function () {});
-      chrome.scripting.executeScript({ target: t, files: ['keys-bridge.js'] }).catch(function () {});
-      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
-      $('err').style.color = '#1a7f37'; $('err').textContent = "Done. The extension is active on this page.";
-    } catch (e) { $('err').style.color = '#b42318'; $('err').textContent = "Couldn't: " + String(e.message || e) + " (press Enable on this site first)"; }
-  };
-  $('live').onchange = function () { chrome.storage.local.set({ autoOn: $('live').checked }); };
   render();
 })();
 
@@ -122,8 +117,8 @@ if (csBtn) csBtn.onclick = async function () {
   var DEF = ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'];
   var TAGS = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
   var DELDEF = 'Alt+Backquote';
-  var COPYDEF = 'Alt+KeyX', PASTEDEF = 'Alt+KeyC';
-  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF });
+  var COPYDEF = 'Alt+KeyX', PASTEDEF = 'Alt+KeyC', NSDEF = 'Alt+KeyE';
+  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF, nsKey: NSDEF });
   var keys = DEF.slice();
   var OLDTAG = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
   if (Array.isArray(s.tagKeys)) for (var z = 0; z < s.tagKeys.length && z < DEF.length; z++) if (s.tagKeys[z]) keys[z] = s.tagKeys[z];
@@ -132,6 +127,7 @@ if (csBtn) csBtn.onclick = async function () {
   var del = (typeof s.delKey === 'string' && s.delKey) ? s.delKey : DELDEF;
   var copyK = (typeof s.copyKey === 'string' && s.copyKey) ? s.copyKey : COPYDEF;
   var pasteK = (typeof s.pasteKey === 'string' && s.pasteKey) ? s.pasteKey : PASTEDEF;
+  var nsK = (typeof s.nsKey === 'string' && s.nsKey) ? s.nsKey : NSDEF;
   var mig = {};
   if (del === 'Alt+Digit6') { del = DELDEF; mig.delKey = del; }
   if (copyK === 'Alt+Digit7') { copyK = COPYDEF; mig.copyKey = copyK; }
@@ -218,15 +214,15 @@ if (csBtn) csBtn.onclick = async function () {
       row.append(name, inp, x); box.appendChild(row);
     });
     // delete / copy / paste sit in the same alt list
-    function extraRow(ic, label, ph, getV, setV) {
+    function extraRow(ic, label, codeDef, getV, setV) {
       var drow = document.createElement('div'); drow.className = 'krow';
       var dname = document.createElement('span'); dname.className = 'lbl'; dname.innerHTML = PWT_ICON(ic) + '<span>' + label + '</span>';
-      var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(getV()); dinp.placeholder = ph;
+      var dinp = document.createElement('input'); dinp.type = 'text'; dinp.className = 'tin'; dinp.value = pretty(getV()); dinp.placeholder = pretty(codeDef);
       dinp.onfocus = function () { dinp.select(); };
       function setDel(c) {
         var m = problem(c);
         if (!m && keys.indexOf(c) >= 0) m = "That shortcut is already used by tag";
-        if (!m && (c === del || c === copyK || c === pasteK) && c !== getV()) m = "That shortcut is already used by another shortcut";
+        if (!m && c !== getV() && [del, copyK, pasteK, nsK].indexOf(c) >= 0) m = "That shortcut is already used by another shortcut";
         if (m) { err.textContent = m + " — put back as it was"; draw(); return; }
         setV(c); err.textContent = ''; draw();
       }
@@ -238,12 +234,13 @@ if (csBtn) csBtn.onclick = async function () {
       };
       dinp.onchange = function () { var c = parse(dinp.value); if (c) setDel(c); else draw(); };
       var dx = document.createElement('button'); dx.className = 'sec'; dx.innerHTML = PWT_ICON('reset'); dx.title = "Default";
-      dx.onclick = function () { setV(ph); draw(); };
+      dx.onclick = function () { setV(codeDef); draw(); };
       drow.append(dname, dinp, dx); box.appendChild(drow);
     }
     extraRow('del', "Delete a character", DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
-    extraRow('copy', "Copy", 'Alt+X', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
-    extraRow('paste', "Paste", 'Alt+C', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
+    extraRow('copy', "Copy", COPYDEF, function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
+    extraRow('paste', "Paste", PASTEDEF, function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
+    extraRow('ns', "Not speech", NSDEF, function () { return nsK; }, function (c) { nsK = c; chrome.storage.local.set({ nsKey: c }); });
   }
   draw();
 })();
@@ -722,95 +719,149 @@ async function pwtRunAllFrames(tabId, kind) {
   };
 })();
 
-// ---- replace inside the unit, from the popup, with one undo (By svmovo, Dec 18)
+// ---- replace inside the unit: whole word only, one undo, and a review of every change (By svmovo, Dec 20)
 (function () {
   var oldI = document.getElementById('repold'), newI = document.getElementById('repnew'),
-      perm = document.getElementById('repperm'), go = document.getElementById('repgo'),
+      perm = document.getElementById('repperm'), insideI = document.getElementById('repinside'), go = document.getElementById('repgo'),
       undoB = document.getElementById('repundo'), msg = document.getElementById('repmsg');
   if (!oldI || !go) return;
-  var last = [], tabId = null;
-  function replFn(from, to) {
-    var all = document.querySelectorAll('textarea'), changed = [];
+  var last = [], tabId = null, armed = '';
+  function segs() {
+    var out = [], list = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
+    for (var i = 0; i < list.length; i++) out.push(list[i]);
+    if (!out.length) {
+      var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea');
+      for (var j = 0; j < rows.length; j++) out.push(rows[j]);
+    }
+    return out;
+  }
+  function replFn(from, to, inside) {
+    if (typeof window.pwtReplaceWord !== 'function') return null;
+    var all = segs(), changed = [];
     for (var i = 0; i < all.length; i++) {
       var ta = all[i], v = ta.value || '';
-      if (!v || v.indexOf(from) < 0) continue;
-      var out = v.split(from).join(to);
-      if (out === v) continue;
-      changed.push({ i: i, before: v });
+      if (!v) continue;
+      var r = window.pwtReplaceWord(v, from, to, !!inside);
+      if (!r || !r.n || r.text === v) continue;
+      changed.push({ i: i, before: v, after: r.text, n: r.n });
       var w = ta.ownerDocument.defaultView || window;
-      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, r.text);
       ta.dispatchEvent(new w.Event('input', { bubbles: true }));
       ta.dispatchEvent(new w.Event('change', { bubbles: true }));
     }
     return changed;
   }
+  function saveRun(run) {
+    try { chrome.storage.session.set({ pwtLastRun: run }); } catch (e) { try { chrome.storage.local.set({ pwtLastRun: run }); } catch (x) {} }
+  }
   function undoFn(changed) {
-    var all = document.querySelectorAll('textarea'), n = 0;
+    var all = segs(), n = 0, skipped = 0;
     (changed || []).forEach(function (c) {
       var ta = all[c.i];
-      if (!ta) return;
+      if (!ta) { skipped++; return; }
+      if ((ta.value || '') !== c.after) { skipped++; return; }
       var w = ta.ownerDocument.defaultView || window;
       Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, c.before);
       ta.dispatchEvent(new w.Event('input', { bubbles: true }));
       ta.dispatchEvent(new w.Event('change', { bubbles: true }));
       n++;
     });
-    return n;
+    return { n: n, skipped: skipped };
   }
   go.onclick = async function () {
-    var from = String(oldI.value || ''), to = String(newI.value || '');
+    var from = String(oldI.value || ''), to = String(newI.value || ''), inside = !!(insideI && insideI.checked);
     if (!from) { msg.textContent = "Type the old word first"; msg.className = 'note err'; return; }
+    if (from === to) { msg.textContent = "The old and the new word are the same"; msg.className = 'note err'; return; }
+    if (from.length === 1 && armed !== from) {
+      armed = from;
+      msg.textContent = 'The old value is one character: "' + from + '" (1 character). Press Replace again to confirm.';
+      msg.className = 'note err';
+      return;
+    }
+    armed = '';
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       tabId = tab.id;
-      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to] });
-      last = []; var total = 0;
-      (res || []).forEach(function (r) { if (r && r.result && r.result.length) { last.push({ frameId: r.frameId, changed: r.result }); total += r.result.length; } });
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to, inside] });
+      last = []; var total = 0, hits = 0, notLoaded = false;
+      (res || []).forEach(function (r) {
+        if (!r) return;
+        if (r.result === null) { notLoaded = true; return; }
+        if (r.result && r.result.length) {
+          var items = r.result;
+          last.push({ frameId: r.frameId, changed: items });
+          total += items.length;
+          items.forEach(function (x) { hits += x.n || 0; });
+        }
+      });
+      if (notLoaded) { msg.textContent = "The fixer is not loaded on this page — press Activate first"; msg.className = 'note err'; return; }
       undoB.disabled = !last.length;
-      if (perm && perm.checked) {
-        var s = await chrome.storage.local.get({ pwtRules: [] });
-        var list = Array.isArray(s.pwtRules) ? s.pwtRules.slice() : [];
-        if (!list.some(function (r) { return r && r.from === from && r.to === to; })) { list.push({ from: from, to: to }); await chrome.storage.local.set({ pwtRules: list }); }
+      if (total) saveRun({ ts: Date.now(), kind: 'replace', from: from, to: to, inside: inside, frames: last });
+      if (perm && perm.checked && total) {
+        var st = await chrome.storage.local.get({ pwtRules: [] });
+        var list = Array.isArray(st.pwtRules) ? st.pwtRules.slice() : [];
+        if (!list.some(function (r) { return r && r.from === from && r.to === to && !!r.inside === inside; })) {
+          list.push({ from: from, to: to, inside: inside, allowSingle: false });
+          await chrome.storage.local.set({ pwtRules: list });
+        }
       }
-      msg.textContent = total ? ("Changed " + total + " segments" + (perm && perm.checked ? " · saved as a permanent rule" : '')) : "No segment has that word";
       msg.className = 'note ' + (total ? 'ok' : '');
+      msg.textContent = total
+        ? ('Replaced "' + from + '" (' + from.length + (from.length === 1 ? ' character' : ' characters') + ') with "' + to + '" in ' + total + ' segments, ' + hits + ' places' + (perm && perm.checked ? ' · saved as a permanent rule' : '') + (inside ? ' · inside words too' : ''))
+        : ('No whole word "' + from + '" in this unit' + (inside ? '' : ' — tick «Replace inside words too» if you meant a part of a word'));
     } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
+  oldI.addEventListener('input', function () { armed = ''; });
   undoB.onclick = async function () {
     if (!last.length || tabId == null) return;
-    var n = 0;
+    var n = 0, skipped = 0;
     try {
       for (var k = 0; k < last.length; k++) {
         var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [last[k].frameId] }, func: undoFn, args: [last[k].changed] });
-        (r || []).forEach(function (x) { n += (x && x.result) || 0; });
+        (r || []).forEach(function (x) { if (x && x.result) { n += x.result.n || 0; skipped += x.result.skipped || 0; } });
       }
       last = []; undoB.disabled = true;
-      msg.textContent = "Restored " + n + " segments"; msg.className = 'note ok';
+      msg.textContent = "Restored " + n + " segments" + (skipped ? " · skipped " + skipped + " you edited since the run" : '');
+      msg.className = 'note ok';
     } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
 })();
 
-// ---- تصليح الكل: fix the text of every segment in the unit (By svmovo, Dec 18)
+// ---- Fix All: the fixer plus the saved rules, on segment text only (By svmovo, Dec 20)
 (function () {
   var btn = document.getElementById('fixall'), msg = document.getElementById('fixmsg');
   if (!btn) return;
   function fixFn(rules) {
-    if (typeof window.fixText !== 'function') return -1;
-    var n = 0;
-    document.querySelectorAll('textarea').forEach(function (ta) {
-      var v = ta.value || '';
-      if (!v) return;
+    if (typeof window.fixText !== 'function') return null;
+    function segs() {
+      var out = [], list = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
+      for (var i = 0; i < list.length; i++) out.push(list[i]);
+      if (!out.length) {
+        var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea');
+        for (var j = 0; j < rows.length; j++) out.push(rows[j]);
+      }
+      return out;
+    }
+    var all = segs(), changed = [], skipped = [];
+    for (var i = 0; i < all.length; i++) {
+      var ta = all[i], v = ta.value || '';
+      if (!v) continue;
       var out = window.fixText(v);
-      if (rules && rules.length) rules.forEach(function (r) { if (r && r.from) out = out.split(r.from).join(r.to || ''); });
-      if (!out || out === v) return;
+      (rules || []).forEach(function (r) {
+        if (!r || !r.from) return;
+        if (String(r.from).length === 1 && !r.allowSingle) { if (skipped.indexOf(r.from) < 0) skipped.push(r.from); return; }
+        if (typeof window.pwtReplaceWord === 'function') out = window.pwtReplaceWord(out, r.from, r.to || '', !!r.inside).text;
+        else out = out.split(r.from).join(r.to || '');
+      });
+      if (!out || out === v) continue;
+      changed.push({ i: i, before: v, after: out, n: 0 });
       var w = ta.ownerDocument.defaultView || window;
       Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
       ta.dispatchEvent(new w.Event('input', { bubbles: true }));
       ta.dispatchEvent(new w.Event('change', { bubbles: true }));
-      n++;
-    });
-    return n;
+    }
+    return { changed: changed, skipped: skipped };
   }
   btn.onclick = async function () {
     if (msg) { msg.textContent = "Working…"; msg.className = 'note'; }
@@ -819,12 +870,23 @@ async function pwtRunAllFrames(tabId, kind) {
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
-      var total = 0, missing = false;
-      (res || []).forEach(function (r) { if (r && r.result === -1) missing = true; else if (r && typeof r.result === 'number') total += r.result; });
+      var total = 0, missing = false, skipped = [], frames = [];
+      (res || []).forEach(function (r) {
+        if (!r) return;
+        if (r.result === null) { missing = true; return; }
+        var o = r.result || {};
+        if (o.changed && o.changed.length) { frames.push({ frameId: r.frameId, changed: o.changed }); total += o.changed.length; }
+        (o.skipped || []).forEach(function (x) { if (skipped.indexOf(x) < 0) skipped.push(x); });
+      });
+      if (frames.length) {
+        try { chrome.storage.session.set({ pwtLastRun: { ts: Date.now(), kind: 'fixall', frames: frames } }); } catch (e) { try { chrome.storage.local.set({ pwtLastRun: { ts: Date.now(), kind: 'fixall', frames: frames } }); } catch (x) {} }
+      }
       if (msg) {
-        msg.textContent = missing ? "The fixer is not loaded on this page"
+        var line = missing ? "The fixer is not loaded on this page"
           : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
-        msg.className = 'note ' + (total && !missing ? 'ok' : (missing ? 'err' : ''));
+        if (!missing && skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
+        msg.textContent = line;
+        msg.className = 'note ' + (missing ? 'err' : (total ? 'ok' : ''));
       }
     } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
@@ -1018,4 +1080,205 @@ async function pwtRunAllFrames(tabId, kind) {
       }
     } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
+})();
+
+// ---- My edits: the saved permanent rules, collapsed by default (By svmovo, Dec 20)
+(function () {
+  var hd = document.getElementById('ruleshd'), bodyEl = document.getElementById('rulesbody'),
+      list = document.getElementById('ruleslist'), cnt = document.getElementById('rulescnt');
+  if (!hd || !list) return;
+  var open = false;
+  hd.onclick = function () { open = !open; bodyEl.hidden = !open; hd.classList.toggle('open', open); if (open) load(); };
+  function save(arr) { chrome.storage.local.set({ pwtRules: arr }); }
+  function load() { chrome.storage.local.get({ pwtRules: [] }, function (r) { draw(Array.isArray(r.pwtRules) ? r.pwtRules : []); }); }
+  function draw(rules) {
+    if (cnt) cnt.textContent = String(rules.length);
+    list.innerHTML = '';
+    if (!rules.length) {
+      var e = document.createElement('div'); e.className = 'rnote';
+      e.textContent = 'No permanent rules yet. Tick «Save it as a permanent rule» in Replace to add one.';
+      list.appendChild(e); return;
+    }
+    var order = rules.map(function (r, i) { return i; });
+    order.sort(function (a, b) {
+      var oa = String(rules[a] && rules[a].from || '').length === 1 ? 0 : 1;
+      var ob = String(rules[b] && rules[b].from || '').length === 1 ? 0 : 1;
+      return oa - ob;
+    });
+    order.forEach(function (i) {
+      var r = rules[i] || {}, one = String(r.from || '').length === 1;
+      var row = document.createElement('div'); row.className = 'rrow';
+      var a = document.createElement('input'); a.type = 'text'; a.className = 'tin' + (one ? ' bad' : ''); a.value = r.from || ''; a.dir = 'rtl'; a.title = 'Old';
+      var b = document.createElement('input'); b.type = 'text'; b.className = 'tin'; b.value = r.to || ''; b.dir = 'rtl'; b.title = 'New';
+      if (one) { var bg = document.createElement('span'); bg.className = 'badge'; bg.textContent = '1'; bg.title = 'One character: Fix All skips it unless you switch it on'; row.appendChild(bg); }
+      row.append(a, b);
+      var use = document.createElement('button'); use.className = 'sec'; use.title = one ? 'Use this one-character rule in Fix All' : 'Use inside words too';
+      use.innerHTML = (r.allowSingle || r.inside) ? '&#10003;' : '&#9675;';
+      use.onclick = function () {
+        if (one) { r.allowSingle = !r.allowSingle; } else { r.inside = !r.inside; }
+        rules[i] = r; save(rules); draw(rules);
+      };
+      var del = document.createElement('button'); del.className = 'sec'; del.title = 'Delete';
+      del.innerHTML = PWT_ICON('x');
+      del.onclick = function () { rules.splice(i, 1); save(rules); draw(rules); };
+      row.append(use, del);
+      function commit() {
+        var nf = String(a.value || ''), nt = String(b.value || '');
+        if (!nf) { draw(rules); return; }
+        r.from = nf; r.to = nt; rules[i] = r; save(rules); draw(rules);
+      }
+      a.onchange = commit; b.onchange = commit;
+      list.appendChild(row);
+    });
+    var note = document.createElement('div'); note.className = 'rnote';
+    note.textContent = 'The round button on a one-character rule switches it on for Fix All; on a longer rule it switches «inside words too».';
+    list.appendChild(note);
+  }
+  chrome.storage.onChanged.addListener(function (ch) { if (ch.pwtRules && open) draw(Array.isArray(ch.pwtRules.newValue) ? ch.pwtRules.newValue : []); });
+  chrome.storage.local.get({ pwtRules: [] }, function (r) { if (cnt) cnt.textContent = String((r.pwtRules || []).length); });
+})();
+
+// ---- Review last replace: what the last run changed, segment by segment (By svmovo, Dec 20)
+(function () {
+  var list = document.getElementById('revlist'), msgEl = document.getElementById('revmsg'), all = document.getElementById('revundo');
+  if (!list) return;
+  var run = null, tabId = null;
+  function jumpFn(arg) {
+    var all2 = (function () {
+      var out = [], l = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
+      for (var i = 0; i < l.length; i++) out.push(l[i]);
+      if (!out.length) { var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea'); for (var j = 0; j < rows.length; j++) out.push(rows[j]); }
+      return out;
+    })(), ta = all2[arg.i];
+    if (!ta) return 'gone';
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    try { ta.focus(); } catch (e) {}
+    var old = ta.style.outline;
+    ta.style.outline = '2px solid #46aaf0';
+    setTimeout(function () { ta.style.outline = old; }, 1400);
+    return 'ok';
+  }
+  function backFn(arg) {
+    var all2 = (function () {
+      var out = [], l = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
+      for (var i = 0; i < l.length; i++) out.push(l[i]);
+      if (!out.length) { var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea'); for (var j = 0; j < rows.length; j++) out.push(rows[j]); }
+      return out;
+    })(), ta = all2[arg.i];
+    if (!ta) return 'gone';
+    if ((ta.value || '') !== arg.after) return 'edited';
+    var w = ta.ownerDocument.defaultView || window;
+    Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, arg.before);
+    ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+    return 'ok';
+  }
+  function snippet(before, after) {
+    var b = String(before || ''), a = String(after || ''), m = Math.min(b.length, a.length), p = 0, s = 0;
+    while (p < m && b.charAt(p) === a.charAt(p)) p++;
+    while (s < (m - p) && b.charAt(b.length - 1 - s) === a.charAt(a.length - 1 - s)) s++;
+    return {
+      pre: b.slice(Math.max(0, p - 22), p),
+      oldT: b.slice(p, b.length - s),
+      newT: a.slice(p, a.length - s),
+      post: b.slice(b.length - s, b.length - s + 22)
+    };
+  }
+  function draw() {
+    list.innerHTML = '';
+    if (!run || !run.frames || !run.frames.length) {
+      var e = document.createElement('div'); e.className = 'rnote';
+      e.textContent = 'Nothing to review yet. Press Replace or Fix All and the changes show up here.';
+      list.appendChild(e);
+      if (all) all.disabled = true;
+      return;
+    }
+    if (all) all.disabled = false;
+    run.frames.forEach(function (fr) {
+      (fr.changed || []).forEach(function (it) {
+        var box = document.createElement('div'); box.className = 'rev';
+        var head = document.createElement('div'); head.className = 'seg';
+        head.textContent = 'Segment ' + (it.i + 1) + (it.n ? ' · ' + it.n + (it.n === 1 ? ' place' : ' places') : '');
+        box.appendChild(head);
+        var sn = snippet(it.before, it.after);
+        var l1 = document.createElement('div'); l1.className = 'chg old';
+        var s1 = document.createElement('span'); s1.textContent = sn.pre + ' ';
+        var o1 = document.createElement('b'); o1.textContent = sn.oldT;
+        var t1 = document.createElement('span'); t1.textContent = ' ' + sn.post;
+        l1.append(s1, o1, t1); box.appendChild(l1);
+        var l2 = document.createElement('div'); l2.className = 'chg';
+        var s2 = document.createElement('span'); s2.textContent = sn.pre + ' ';
+        var o2 = document.createElement('b'); o2.textContent = sn.newT;
+        var t2 = document.createElement('span'); t2.textContent = ' ' + sn.post;
+        l2.append(s2, o2, t2); box.appendChild(l2);
+        var tr = document.createElement('div'); tr.className = 'trow';
+        var jb = document.createElement('button'); jb.className = 'btn'; jb.textContent = 'Go to it';
+        jb.onclick = async function () {
+          if (tabId == null) return;
+          try { await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: jumpFn, args: [{ i: it.i }] }); }
+          catch (e) { if (msgEl) msgEl.textContent = "Couldn't reach that segment"; }
+        };
+        var rb = document.createElement('button'); rb.className = 'btn'; rb.textContent = 'Put this one back';
+        rb.onclick = async function () {
+          if (tabId == null) return;
+          try {
+            var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: backFn, args: [{ i: it.i, before: it.before, after: it.after }] });
+            var out = r && r[0] && r[0].result;
+            if (msgEl) msgEl.textContent = out === 'ok' ? 'Put back one segment' : (out === 'edited' ? 'That segment changed since the run, so it was left alone' : 'That segment is not on the page any more');
+            it.done = out === 'ok';
+            rb.disabled = true;
+          } catch (e) { if (msgEl) msgEl.textContent = "Couldn't: " + String(e && e.message || e); }
+        };
+        tr.append(jb, rb); box.appendChild(tr);
+        list.appendChild(box);
+      });
+    });
+  }
+  function read() {
+    try {
+      chrome.storage.session.get({ pwtLastRun: null }, function (r) {
+        run = r && r.pwtLastRun || null;
+        chrome.tabs.query({ active: true, currentWindow: true }, function (t) { tabId = t && t[0] && t[0].id; draw(); });
+      });
+    } catch (e) {
+      chrome.storage.local.get({ pwtLastRun: null }, function (r) { run = r && r.pwtLastRun || null; draw(); });
+    }
+  }
+  if (all) all.onclick = async function () {
+    if (!run || tabId == null) return;
+    var n = 0, skipped = 0;
+    for (var k = 0; k < run.frames.length; k++) {
+      var fr = run.frames[k], keep = [];
+      for (var j = 0; j < (fr.changed || []).length; j++) {
+        var it = fr.changed[j];
+        try {
+          var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: backFn, args: [{ i: it.i, before: it.before, after: it.after }] });
+          var out = r && r[0] && r[0].result;
+          if (out === 'ok') n++; else { skipped++; keep.push(it); }
+        } catch (e) { skipped++; keep.push(it); }
+      }
+      fr.changed = keep;
+    }
+    run.frames = run.frames.filter(function (f) { return (f.changed || []).length; });
+    try { chrome.storage.session.set({ pwtLastRun: run }); } catch (e) {}
+    if (msgEl) msgEl.textContent = 'Put back ' + n + ' segments' + (skipped ? ' · skipped ' + skipped + ' you edited since the run' : '');
+    draw();
+  };
+  chrome.storage.onChanged.addListener(function (ch) { if (ch.pwtLastRun) { run = ch.pwtLastRun.newValue; draw(); } });
+  read();
+})();
+
+// ---- the mic bubble on the page: shown and hidden from here (By svmovo, Dec 20)
+(function () {
+  var on = document.getElementById('micon'), off = document.getElementById('micoff');
+  if (!on || !off) return;
+  on.onclick = async function () {
+    try {
+      await chrome.storage.local.set({ pwtMicOpen: true });
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0];
+      if (tab) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['dock.js'] }).catch(function () {});
+    } catch (e) {}
+  };
+  off.onclick = function () { chrome.storage.local.set({ pwtMicOpen: false }); };
 })();

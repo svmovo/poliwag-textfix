@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC' };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC', nsKey: 'Alt+KeyE' };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -403,8 +403,70 @@
     toast(text);
     return true;
   }
+  // ---- Not speech: only the red row of the segment he is standing in (By svmovo, Dec 20)
+  function segCount(el) {
+    if (!el || !el.querySelectorAll) return 0;
+    return el.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]').length;
+  }
+  function redRowFor(ta) {
+    var node = ta;
+    for (var i = 0; i < 6 && node; i++) {
+      // never climb past a container that holds more than one segment: the row must belong to this one
+      if (segCount(node) <= 1) {
+        var b = node.querySelector ? node.querySelector('li.pw-flag-error button[data-action="dismiss-gap"], .pw-flag-error button[data-action="dismiss-gap"]') : null;
+        if (b) return b;
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+  function notSpeech(fromDock) {
+    var ta = targetTa(fromDock);
+    if (!ta) { toast("Click inside a segment first"); return false; }
+    var b = redRowFor(ta);
+    if (!b) { toast("No red row on this segment"); return false; }
+    try { b.click(); } catch (e) { toast("Couldn't press it"); return false; }
+    toast("Not speech");
+    return true;
+  }
+  // ---- the mic bubble: remember the segment and the caret before the bubble takes focus (By svmovo, Dec 20)
+  var micTa = null, micSel = null;
+  document.addEventListener('pwt-mic-arm', function () {
+    var ta = targetTa(true) || targetTa(false);
+    micTa = ta || null;
+    if (!ta) { micSel = null; return; }
+    var v = ta.value || '';
+    var a = ta.selectionStart == null ? v.length : ta.selectionStart;
+    var b = ta.selectionEnd == null ? v.length : ta.selectionEnd;
+    micSel = [Math.min(a, v.length), Math.min(b, v.length)];
+  });
+  document.addEventListener('pwt-mic-commit', function (ev) {
+    var txt = '';
+    try { txt = String((JSON.parse(ev.detail || '{}') || {}).text || ''); } catch (x) { return; }
+    if (!txt) return;
+    var ta = (micTa && micTa.isConnected) ? micTa : (targetTa(true) || targetTa(false));
+    if (!ta) { toast("Click inside a segment first"); return; }
+    var v = ta.value || '';
+    var a = micSel ? Math.min(micSel[0], v.length) : v.length;
+    var b = micSel ? Math.min(micSel[1], v.length) : a;
+    try { ta.focus(); ta.setSelectionRange(a, b); } catch (x) {}
+    var done = false;
+    try { done = ta.ownerDocument.execCommand('insertText', false, txt); } catch (x) { done = false; }
+    if (!done) {
+      var nv = v.slice(0, a) + txt + v.slice(b), pos = a + txt.length;
+      var win = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(ta, nv);
+      ta.dispatchEvent(new win.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new win.Event('change', { bubbles: true }));
+      try { ta.setSelectionRange(pos, pos); } catch (x) {}
+      a = pos;
+    }
+    micSel = [a + txt.length, a + txt.length];
+    toast("Dictated");
+  });
   function onKey(e) {
     if (!cfg.on) return;
+    if (cfg.nsKey && tagCombo(e) === cfg.nsKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) notSpeech(false); return; }
     if (cfg.copyKey && tagCombo(e) === cfg.copyKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) copySegment(); return; }
     if (cfg.pasteKey && tagCombo(e) === cfg.pasteKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) pasteSegment(); return; }
     if (cfg.delKey && tagCombo(e) === cfg.delKey && !inBar(e)) {
@@ -451,7 +513,7 @@
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('pwkeys-config', function (ev) {
-    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; announceTags(); } } catch (e) {}
+    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; if (typeof c.nsKey === 'string' && c.nsKey) cfg.nsKey = c.nsKey; announceTags(); } } catch (e) {}
   });
   document.addEventListener('pwkeys-del', function () { deleteChar(); });
   // ---- the floating window (dock.js) asks for an action through this event (By svmovo, Dec 18)

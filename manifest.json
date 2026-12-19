@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Poliwag Text Fix v1.19.17",
+  "name": "Poliwag Text Fix v1.19.18",
   "short_name": "Text Fix",
-  "version": "1.19.17",
-  "version_name": "V1.19.17 by svmovo",
-  "description": "Paste text and get it corrected instantly, or let it fix the Poliwag text box live. By svmovo.",
+  "version": "1.19.18",
+  "version_name": "V1.19.18 by svmovo",
+  "description": "The Poliwag text tools open inside the Maven page from a small arrow, with a floating letters card and a mic that dictates into the segment you are on. By svmovo.",
   "author": "svmovo",
   "permissions": [
     "clipboardWrite",
@@ -81,7 +81,6 @@
       ],
       "js": [
         "fix.js",
-        "autofix.js",
         "bridge.js"
       ],
       "all_frames": true,
@@ -96,6 +95,26 @@
       ],
       "all_frames": false,
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.appen-maven.com/*"
+      ],
+      "js": [
+        "panel.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "popup.html"
+      ],
+      "matches": [
+        "https://*.appen-maven.com/*"
+      ]
     }
   ]
 }

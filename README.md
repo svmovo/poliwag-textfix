@@ -19,7 +19,7 @@ Chrome extension. Paste text in the popup, the corrected text appears instantly 
 2. Open chrome://extensions and turn on Developer mode.
 3. Load unpacked and choose the folder that contains manifest.json.
 
-No data leaves your browser. No permissions except clipboard write.
+The text you fix never leaves the machine: the fixer is fixed rules, no AI, no network. Two things do use the network, both only when you press them: Add Topics sends the unit text (text only, never audio) to the AI provider you configured, and the mic bubble sends your own voice to Chrome's speech service, because Chrome has no on-device Arabic recognizer. Nothing from the page's audio ever reaches the mic.
 
 ## v1.4
 Added a key (default 4; a second key such as F1 can be chosen in the popup, but Chrome may keep F1 for its own help page) that plays or pauses all channels together. Configurable in the popup like the channel keys. By svmovo.
@@ -139,3 +139,23 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 ## v1.19.17
 - The shortcut rows are in this order with these keys: [breath] Alt+1, [laugh] Alt+3, [other_vocalization] Alt+2, آآ Alt+Q, امم Alt+W, Delete a character Alt+`, Copy Alt+X, Paste Alt+C. Each row stays editable and keeps its reset arrow.
 - A saved set that still matches the old defaults (1,2,3,4,5 and Alt+6/7/8) moves to the new keys once, so the change lands without touching anything he customised. By svmovo
+
+## v1.19.18
+
+Everything opens inside the Maven page now. A small arrow sits at the top right of the page; pressing it opens the whole extension panel over the page and pressing it again closes it, so there is no reason to go to the toolbar icon again. The arrow is always there, remembers how far down you dragged it, and the panel remembers its width and whether it was open. The toolbar popup still works and shows the same thing.
+
+Inside the panel: Channels first, small and compact; Activate sits in the header row next to the name and only asks for the site permission; then Replace, Search, Review last replace, My edits, the floating cards, Fix All / Clean Up Warnings, Before you submit, Speaker metadata, Add topics, AI settings, the pad and the shortcuts.
+
+Replace and the permanent rules match whole words only, with Arabic-aware boundaries: «دوة» replaces «دوة» and «الدوة» and «وبالدوة», and never «عمودية». «Replace inside words too» brings the old substring behaviour back when you want it. Replace refuses to run on a one-character old value until you press it a second time, and it tells you exactly what it captured and how long it is. Fix All skips one-character rules unless you switch one on in My edits. Both run on segment text only, never on the topics box or any other field.
+
+Review last replace lists every segment the last Replace or Fix All changed, with the changed words in context and the segment number. «Go to it» jumps to that segment, «Put this one back» restores one change on its own, and «Put everything back» restores the run while skipping any segment you edited since it ran and telling you how many it skipped.
+
+My edits is a collapsible list of the saved permanent rules, collapsed by default with a count on the header: edit a rule in place, delete one, and one-character rules are marked and sorted first.
+
+The mic is its own small round bubble on the page, separate from the letters card: press once to start listening, press again to stop, and the words land at the caret of the segment you were in, with the caret captured before the bubble takes the focus. It uses Chrome's own speech recognition with lang ar-EG, streams the words as you speak, keeps the recognizer warm between presses, and shows a cloud mark because Arabic has no on-device pack in Chrome, so Chrome's speech service does the work. Chrome asks for the microphone once for the site and remembers it. The page's audio is never touched: the recognizer only ever hears the microphone.
+
+Auto correction is gone: nothing changes your text without a button press any more. The permanent rules run when you press Fix All or Replace.
+
+Not speech has its own shortcut in the Alt list, default Alt+E. It presses «Not speech» on the red row of the segment you are in and nothing else: no red row on that segment, no press. Not speech cannot be undone the way a trim can, which is why it only ever touches the row of the segment you are standing on.
+
+By svmovo

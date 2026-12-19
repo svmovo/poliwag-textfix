@@ -51,53 +51,59 @@ button{font-family:inherit}
 .ok{color:#8fd0e8;font-size:12px}
 .foot{text-align:center;font-size:11px;color:#8695a8;margin-top:6px;opacity:.75}
 [hidden]{display:none!important}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.hdr h1{margin:0;font-size:17px}
+.btn.act{padding:7px 14px;border-radius:12px;font-size:12.5px;font-weight:700;letter-spacing:.3px;background:linear-gradient(180deg,rgba(56,160,230,.28),rgba(28,104,170,.22));border:1px solid rgba(120,200,255,.38);color:#eaf6ff;flex:none}
+.card.tight{padding:11px 12px;margin-bottom:10px;border-radius:18px}
+.card.tight .card-title{margin-bottom:7px;font-size:13px}
+.card.tight .check{margin:5px 0;font-size:12px}
+.card.tight .trow{margin-top:6px}
+.card.tight .note{font-size:10.5px;margin-top:3px}
+.card.tight .krow{margin:3px 0;font-size:12.5px}
+.card.tight .key{padding:4px 8px;min-width:32px}
+.card.tight .kbtn{min-width:34px}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;user-select:none}
+.hd .cnt{font:600 11px Consolas,monospace;color:#9ec8e0;background:rgba(255,255,255,.06);border:1px solid rgba(150,190,235,.18);border-radius:9px;padding:2px 7px}
+.hd .car{transition:transform .15s;color:#8695a8;font-size:11px}
+.hd.open .car{transform:rotate(90deg)}
+.rrow{display:flex;align-items:center;gap:6px;margin-top:6px}
+.rrow .tin{flex:1;width:auto;min-width:0}
+.rrow .tin.bad{border-color:rgba(240,166,176,.55)}
+.badge{font:600 10px Consolas,monospace;color:#f0a6b0;border:1px solid rgba(240,166,176,.45);border-radius:8px;padding:2px 6px;flex:none}
+.rnote{font-size:10.5px;color:#8695a8;margin-top:6px}
+.rev{margin-top:8px;border-top:1px solid rgba(150,190,235,.12);padding-top:8px}
+.rev:first-child{border-top:0;padding-top:0}
+.rev .seg{font:600 11px Consolas,monospace;color:#9ec8e0;direction:ltr;text-align:left}
+.rev .chg{font-size:11.5px;color:#c9d4e2;margin-top:3px;direction:rtl;text-align:right}
+.rev .chg b{color:#8fd0e8}
+.rev .chg.old b{color:#f0a6b0;text-decoration:line-through}
+.rev .stale{font-size:10.5px;color:#f0a6b0}
+.rev .trow{margin-top:5px}
+.rev .trow .btn{padding:5px 9px;font-size:11px;border-radius:10px}
 </style></head><body>
 <div class="wrap">
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
-<h1>Poliwag Text Fix</h1>
+<div class="hdr"><h1>Poliwag Text Fix</h1><button class="btn act" id="showbar">Activate</button></div>
+<div class="host" id="where"></div>
+<div id="err" class="err"></div>
 <div id="msg" class="ok"></div>
 
-<div class="card">
+<div class="card tight">
 <div class="card-title">Channels</div>
 <label class="check"><input type="checkbox" id="keyson"> Shortcuts are on</label>
 <label class="check"><input type="checkbox" id="stopothers"> Pause the other channel when I play one</label>
 <div id="keyrows"></div>
 <div class="trow"><button class="btn" id="swapch">Swap channels 0 and 1</button></div>
-<div id="swapmsg" class="note">Channel 0 is key 1 and channel 1 is key 2. Swap flips both together: channel 0 on key 2 and channel 1 on key 1. Key 4 plays both channels.</div>
-<div class="note">They do nothing while you are typing in a field. Click a key button, then press the key you want.</div>
-</div>
-
-<div class="card">
-<div class="card-title">Live correction on the Poliwag page</div>
-<div class="host" id="where"></div>
-<div id="need" hidden><button class="btn" id="enable">Enable on this site</button></div>
-<div id="active" hidden>
-<label class="check"><input type="checkbox" id="live" checked> Auto correction is on</label>
-</div>
-<button class="btn hero" id="showbar"><span class="dot"></span>Activate</button>
-<div id="err" class="err"></div>
-</div>
-
-<div class="card">
-<div class="card-title">Floating letters card</div>
-<div class="trow"><button class="btn" id="dockon">Show</button><button class="btn" id="dockoff">Hide</button></div>
-<div id="dockmsg" class="note">The letters card floats on the Maven page and stays there after you close this popup. Drag it from any empty part, resize it from the corner, and it remembers where it was.</div>
-</div>
-
-<div class="card">
-<div class="card-title">Fix All / Clean Up Warnings</div>
-<div class="trow"><button class="btn" id="fixall">Fix All</button><button class="btn" id="cleanw">Clean Up Warnings</button></div>
-<div class="trow"><button class="btn" id="cleanundo" disabled>Undo the cleanup</button></div>
-<div id="fixmsg" class="note"></div>
-<div id="cleanmsg" class="note">Extends first, then merges, then trims what it touched, so no segment is left with silence at its edges. A merge only happens when the page found no speech in that gap: if its own «speech … has no segment» row covers the stretch, it extends over that speech first. It reports every segment it touched. No Dismiss, no Not speech, no Add segment, no play, no Submit, and no trim-to-meet (that one is for overlaps).</div>
+<div id="swapmsg" class="note">Channel 0 is key 1 and channel 1 is key 2. Swap flips both together. Key 4 plays both channels.</div>
 </div>
 
 <div class="card">
 <div class="card-title">Replace in the unit</div>
 <div class="trow"><input id="repold" class="tin" type="text" style="flex:1;width:auto" placeholder="Old word"><input id="repnew" class="tin" type="text" style="flex:1;width:auto" placeholder="New word"></div>
 <label class="check" style="margin-top:8px"><input type="checkbox" id="repperm"> Save it as a permanent rule</label>
+<label class="check"><input type="checkbox" id="repinside"> Replace inside words too</label>
 <div class="trow"><button class="btn" id="repgo">Replace</button><button class="btn" id="repundo" disabled>Undo</button></div>
-<div id="repmsg" class="note">Replaces the word in every segment of the unit and tells you how many segments changed. "Save it as a permanent rule" also applies it to future units. Everything runs on this machine; nothing leaves the browser.</div>
+<div id="repmsg" class="note">Replaces the whole word in every segment of the unit and tells you how many segments changed. «دوة» matches «دوة» and «الدوة», never «عمودية». «Replace inside words too» brings back the old substring behaviour.</div>
 </div>
 
 <div class="card">
@@ -106,6 +112,36 @@ button{font-family:inherit}
 <div id="findlist"></div>
 <div id="findmsg" class="note">Searches the text of every segment and gives you the segment number and how many times it appears. Click a result to jump to that segment and select the word.</div>
 <div class="trow" id="piibar" hidden><button class="btn" id="piigo">Mark all PII — Name</button><button class="btn" id="piundo" disabled>Undo</button></div>
+</div>
+
+<div class="card">
+<div class="card-title">Review last replace</div>
+<div id="revlist"></div>
+<div class="trow"><button class="btn" id="revundo" disabled>Put everything back</button></div>
+<div id="revmsg" class="note">Every change the last Replace or Fix All made, segment by segment, so you can see the words you did not notice. Jump to a segment or put one change back on its own.</div>
+</div>
+
+<div class="card">
+<div class="hd" id="ruleshd"><div class="card-title" style="margin:0">My edits <span class="cnt" id="rulescnt">0</span></div><span class="car">&#9654;</span></div>
+<div id="rulesbody" hidden>
+<div id="ruleslist"></div>
+<div id="rulesmsg" class="rnote">Permanent rules apply when you press Fix All. A one-character rule is marked and Fix All skips it unless you switch it on here.</div>
+</div>
+</div>
+
+<div class="card">
+<div class="card-title">Floating letters card</div>
+<div class="trow"><button class="btn" id="dockon">Show</button><button class="btn" id="dockoff">Hide</button></div>
+<div class="trow"><button class="btn" id="micon">Show mic</button><button class="btn" id="micoff">Hide mic</button></div>
+<div id="dockmsg" class="note">The letters card and the mic bubble float on the Maven page and stay there after you close this popup. Drag the card from its handle and the mic from itself; both remember where they were.</div>
+</div>
+
+<div class="card">
+<div class="card-title">Fix All / Clean Up Warnings</div>
+<div class="trow"><button class="btn" id="fixall">Fix All</button><button class="btn" id="cleanw">Clean Up Warnings</button></div>
+<div class="trow"><button class="btn" id="cleanundo" disabled>Undo the cleanup</button></div>
+<div id="fixmsg" class="note"></div>
+<div id="cleanmsg" class="note">Extends first, then merges, then trims what it touched, so no segment is left with silence at its edges. A merge only happens when the page found no speech in that gap: if its own «speech … has no segment» row covers the stretch, it extends over that speech first. It reports every segment it touched. No Dismiss, no Not speech, no Add segment, no play, no Submit, and no trim-to-meet (that one is for overlaps).</div>
 </div>
 
 <div class="card">
@@ -159,7 +195,7 @@ button{font-family:inherit}
 <div class="card-title">Tag shortcuts</div>
 <div id="tagrows"></div>
 <div id="tagerr" class="err"></div>
-<div class="note">Click the box, then press the shortcut you want. It has to include Alt, Ctrl or Cmd. The tag goes into the segment at the cursor.</div>
+<div class="note">Click the box, then press the shortcut you want. It has to include Alt, Ctrl or Cmd. The tag goes into the segment at the cursor. Not speech acts only on the red row of the segment you are in.</div>
 </div>
 
 <div class="foot">By svmovo</div>

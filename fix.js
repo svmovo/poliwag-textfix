@@ -476,6 +476,65 @@
     t = t.replace(/ZQTAG(\d+)ZQ/g, function (m, i) { return tags[+i]; });
     return t.trim();
   }
+
+  // ---- whole-word matching shared by the replace box, Fix All, the rules and PII (By svmovo, Dec 20)
+  // A hit must be a whole word: Arabic letters, digits, Latin letters/digits and _ count as word
+  // characters. The attached prefixes (ال، وال، بال، كال، فال، لل، و، ف) count as a boundary, so
+  // «الدوة» matches «دوة» while «عمودية» cannot. Tashkeel is ignored while matching but the real
+  // characters are what get edited.
+  function pwtIsW(ch) { return !!ch && /[\u0621-\u064A\u0660-\u0669A-Za-z0-9_]/.test(ch); }
+  // longest first, so «وبالدوة» walks back بال then و and still counts as a whole word
+  var PWT_PRE = ['\u0648\u0627\u0644', '\u0628\u0627\u0644', '\u0643\u0627\u0644', '\u0641\u0627\u0644', '\u0627\u0644', '\u0644\u0644', '\u0648', '\u0641'];
+  function pwtBoundaryBefore(v, p) {
+    // walk back over the attached prefixes: «الدوة», «وبالدوة», «فاللجنة» are still whole words
+    var i = p;
+    for (var guard = 0; guard < 4; guard++) {
+      if (!pwtIsW(v.charAt(i - 1))) return true;
+      var moved = false;
+      for (var k = 0; k < PWT_PRE.length; k++) {
+        var pre = PWT_PRE[k];
+        if (i >= pre.length && v.slice(i - pre.length, i) === pre) { i -= pre.length; moved = true; break; }
+      }
+      if (!moved) return false;
+    }
+    return false;
+  }
+  function pwtStripMarks(s) {
+    var out = '', map = [];
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (/[\u064B-\u0652\u0670\u0640]/.test(ch)) continue;
+      out += ch; map.push(i);
+    }
+    map.push(s.length);
+    return { s: out, map: map };
+  }
+  function pwtWordHits(text, word) {
+    var t = String(text == null ? '' : text), f = String(word == null ? '' : word), hits = [];
+    if (!f) return hits;
+    var st = pwtStripMarks(t), sf = pwtStripMarks(f).s;
+    if (!sf) return hits;
+    var p = 0;
+    while ((p = st.s.indexOf(sf, p)) >= 0) {
+      var a = st.map[p], b = st.map[p + sf.length];
+      if (b == null) b = t.length;
+      if (pwtBoundaryBefore(st.s, p) && !pwtIsW(st.s.charAt(p + sf.length))) hits.push([a, b]);
+      p += sf.length;
+    }
+    return hits;
+  }
+  function pwtReplaceWord(text, from, to, inside) {
+    var t = String(text == null ? '' : text), f = String(from == null ? '' : from), rep = String(to == null ? '' : to);
+    if (!f) return { text: t, n: 0 };
+    if (inside) { var parts = t.split(f); return { text: parts.join(rep), n: parts.length - 1 }; }
+    var hits = pwtWordHits(t, f);
+    if (!hits.length) return { text: t, n: 0 };
+    var out = t;
+    for (var i = hits.length - 1; i >= 0; i--) out = out.slice(0, hits[i][0]) + rep + out.slice(hits[i][1]);
+    return { text: out, n: hits.length };
+  }
+  root.pwtReplaceWord = pwtReplaceWord;
+  root.pwtWordHits = pwtWordHits;
   root.fixText = fixText;
-  if (typeof module !== 'undefined') module.exports = { fixText: fixText };
+  if (typeof module !== 'undefined') module.exports = { fixText: fixText, pwtReplaceWord: pwtReplaceWord, pwtWordHits: pwtWordHits };
 })(typeof window !== 'undefined' ? window : globalThis);

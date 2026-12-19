@@ -128,3 +128,5 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 - A merge only happens when the gap really is silence; a stretch that holds speech is extended over first. A trim only removes a window the audio says is silence.
 - Speaker metadata: the Egyptian Arabic button also answers «extra speaker present? = No» and fills Sex = Male/Female, but only from that speaker's own wording and only when nothing contradicts it; anything mixed or neutral is left alone and listed for you. Child, Synthetic and Pre-recorded are never touched.
 - One undo puts every segment edge back the way it was. By svmovo
+## v1.19.14
+- Topics: three is a hard minimum and nine the maximum. Only names from the official list are used, exactly as listed, and none repeats. If fewer than three can be justified from the unit, nothing is added and the popup says why instead of padding with weak ones. By svmovo

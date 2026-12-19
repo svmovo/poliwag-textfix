@@ -261,13 +261,14 @@ if (csBtn) csBtn.onclick = async function () {
     });
     var seen = {}, uniq = [];
     out.forEach(function (t) { if (seen[t.name]) return; seen[t.name] = 1; uniq.push({ name: t.name, desc: t.lines.join(' ') }); });
-    return uniq;
+    return uniq.slice(0, 9);
   }
   window.__parseTopics = parse;
   function say(t, cls) { ms.textContent = t; ms.className = 'note ' + (cls || ''); }
   go.onclick = async function () {
     var list = parse(box.value);
     if (!list.length) { say("No known topic names in that text", 'err'); return; }
+    if (list.length < 3) { say("Only " + list.length + " topic" + (list.length === 1 ? "" : "s") + " could be justified — nothing was added. Three is the minimum; add more names from the list and try again.", 'err'); return; }
     var unknown = String(box.value).split(/\r?\n/).filter(function (l) { var x = norm(l); return x && !MAP[keyOf(x)]; }).length;
     say("Adding " + list.length + " topics…");
     try {
@@ -288,6 +289,7 @@ if (csBtn) csBtn.onclick = async function () {
   cp.onclick = async function () {
     var list = parse(box.value);
     if (!list.length) { say("No known topic names in that text", 'err'); return; }
+    if (list.length < 3) { say("Only " + list.length + " topic" + (list.length === 1 ? "" : "s") + " could be justified — nothing was added. Three is the minimum; add more names from the list and try again.", 'err'); return; }
     var txt = list.map(function (t) { return t.name + '\n' + t.desc; }).join('\n\n');
     try { await navigator.clipboard.writeText(txt); say("Copied — paste it into Maven yourself", 'ok'); } catch (e) { say("Couldn't copy", 'err'); }
   };
@@ -352,7 +354,7 @@ if (csBtn) csBtn.onclick = async function () {
   };
   function SYSTEM() {
     return 'You pick topics for one spoken-transcript unit. You receive the unit segments as plain text; there is no audio.\n' +
-      'Choose between 3 and 9 topics from this fixed list, as many as the unit really supports. Use each name exactly as written, character for character:\n' +
+      'Choose between 3 and 9 topics from this fixed list, as many as the unit really supports. Three is a hard minimum: if the unit does not support at least three, return an empty list instead of padding. Use each name exactly as written, character for character:\n' +
       OFFICIAL.join('; ') + '\n' +
       'Rules:\n' +
       '1. The topics must be the ones the unit actually spends the most talking time on. Put the strongest first. Use more topics when the unit genuinely covers more, never pad to reach a number.\n' +
@@ -435,6 +437,7 @@ if (csBtn) csBtn.onclick = async function () {
       if (!reply) { say("Odd reply from the AI: " + norm(raw).slice(0, 170), 'err'); return; }
       var list = parseReply(reply);
       if (!list.length) { say("The AI returned names outside the 68: " + norm(reply).slice(0, 170), 'err'); return; }
+      if (list.length < 3) { say("The AI could justify only " + list.length + " topic(s), so nothing was added — three is the minimum. Paste more yourself if the unit really covers more.", 'err'); return; }
       if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
       say("Adding " + list.length + " topics in Maven…");
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });

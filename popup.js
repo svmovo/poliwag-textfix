@@ -615,7 +615,7 @@ async function pwtRunAllFrames(tabId, kind) {
       var rows = [];
       (res || []).forEach(function (r) { if (r && r.result) r.result.forEach(function (x) { rows.push(x); }); });
       rows.sort(function (a, b) { return (+a.n || 0) - (+b.n || 0); });
-      if (!rows.length) { msg.textContent = '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A'; msg.className = 'note'; return; }
+      if (!rows.length) { msg.textContent = '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0641\u064A\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u062F\u064A'; msg.className = 'note'; if (window.__pwtShowPii) window.__pwtShowPii(false); return; }
       var total = rows.reduce(function (a, x) { return a + x.c; }, 0);
       rows.forEach(function (x) {
         var b = document.createElement('button');
@@ -628,6 +628,7 @@ async function pwtRunAllFrames(tabId, kind) {
       });
       msg.textContent = rows.length + ' \u0633\u064A\u062C\u0645\u0646\u062A \u00B7 ' + total + ' \u0645\u0631\u0629';
       msg.className = 'note ok';
+      if (window.__pwtShowPii) window.__pwtShowPii(true);
     } catch (e) {
       msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err';
     }
@@ -790,6 +791,196 @@ async function pwtRunAllFrames(tabId, kind) {
         msg.textContent = missing ? '\u0627\u0644\u0645\u0635\u062D\u062D \u0645\u0634 \u0645\u062D\u0645\u0651\u0644 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062D\u0629 \u062F\u064A'
           : (total ? ('\u0627\u062A\u0635\u0644\u0651\u062D ' + total + ' \u0633\u064A\u062C\u0645\u0646\u062A') : '\u0645\u0641\u064A\u0634 \u0633\u064A\u062C\u0645\u0646\u062A \u0645\u062D\u062A\u0627\u062C \u062A\u0635\u0644\u064A\u062D');
         msg.className = 'note ' + (total && !missing ? 'ok' : (missing ? 'err' : ''));
+      }
+    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+  };
+})();
+
+// ---- PII: mark every whole-word occurrence of the searched word as Name (By svmovo, Dec 19)
+(function () {
+  var bar = document.getElementById('piibar'), go = document.getElementById('piigo'),
+      msg = document.getElementById('findmsg');
+  if (!go) return;
+  window.__pwtShowPii = function (show) { if (bar) bar.hidden = !show; };
+  var last = [], tabId = null;
+  var undoB = document.getElementById('piundo');
+  if (undoB) undoB.onclick = async function () {
+    if (!last.length || tabId == null) return;
+    var n = 0;
+    try {
+      for (var k = 0; k < last.length; k++) {
+        var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [last[k].frameId] }, func: piiUndoFn, args: [last[k].items] });
+        (r || []).forEach(function (x) { n += (x && x.result) || 0; });
+      }
+      last = []; undoB.disabled = true;
+      if (msg) { msg.textContent = '\u0631\u062C\u0639\u062A ' + n + ' \u0633\u064A\u062C\u0645\u0646\u062A'; msg.className = 'note ok'; }
+    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+  };
+  function piiMarkFn(word, type) {
+    var MARK = /\{([a-z_]+)\|([^{}|\[\]]*)\}/g;
+    function marksOf(s) {
+      var out = [], m; MARK.lastIndex = 0;
+      while ((m = MARK.exec(s)) !== null) out.push({ start: m.index, end: m.index + m[0].length, type: m[1], value: m[2] });
+      return out;
+    }
+    function isWordChar(ch) {
+      if (!ch) return false;
+      return /[\u0621-\u064A\u064B-\u0652\u0670\u0640\u0660-\u0669A-Za-z0-9_]/.test(ch);
+    }
+    function boundaryBefore(v, p) {
+      var ch = v.charAt(p - 1);
+      if (!isWordChar(ch)) return true;
+      // a conjunction attached to the name is still a boundary: وسامي / فسامي
+      if (ch === '\u0648' || ch === '\u0641') { var pp = v.charAt(p - 2); return !isWordChar(pp); }
+      return false;
+    }
+    var all = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text');
+    var made = 0, segs = 0, skipped = [], undo = [];
+    for (var i = 0; i < all.length; i++) {
+      var ta = all[i], v = ta.value || '';
+      if (!v) continue;
+      var marks = marksOf(v), hits = [], from = 0, p;
+      var low = v.toLowerCase(), lw = String(word).toLowerCase();
+      if (!lw) continue;
+      while ((p = low.indexOf(lw, from)) >= 0) {
+        var before = v.charAt(p - 1), after = v.charAt(p + lw.length);
+        var whole = boundaryBefore(v, p) && !isWordChar(after);
+        if (whole) {
+          var inside = null;
+          for (var k = 0; k < marks.length; k++) { if (p >= marks[k].start && p + lw.length <= marks[k].end) { inside = marks[k]; break; } }
+          if (inside) { if (inside.type !== type) skipped.push({ seg: i, type: inside.type }); }
+          else {
+            var val = v.slice(p, p + lw.length);
+            if (!/[{}|\[\]]/.test(val)) hits.push(p);
+          }
+        }
+        from = p + lw.length;
+      }
+      if (!hits.length) continue;
+      var out = v;
+      for (var h = hits.length - 1; h >= 0; h--) {
+        var a = hits[h], b = a + lw.length;
+        out = out.slice(0, a) + '{' + type + '|' + out.slice(a, b) + '}' + out.slice(b);
+      }
+      if (out === v) continue;
+      undo.push({ i: i, before: v });
+      var w = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
+      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      made += hits.length; segs++;
+    }
+    return { made: made, segs: segs, skipped: skipped, undo: undo };
+  }
+  function piiUndoFn(items) {
+    var all = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text'), n = 0;
+    (items || []).forEach(function (it) {
+      var ta = all[it.i]; if (!ta) return;
+      var w = ta.ownerDocument.defaultView || window;
+      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, it.before);
+      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      n++;
+    });
+    return n;
+  }
+  go.onclick = async function () {
+    var word = String((document.getElementById('findw') || {}).value || '').trim();
+    if (!word) { if (msg) { msg.textContent = '\u0627\u0643\u062A\u0628 \u0627\u0644\u0643\u0644\u0645\u0629 \u0641\u064A \u0627\u0644\u0628\u062D\u062B \u0627\u0644\u0623\u0648\u0644'; msg.className = 'note err'; } return; }
+    if (msg) { msg.textContent = '\u0628\u064A\u0639\u0644\u0651\u0645...'; msg.className = 'note'; }
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      tabId = tab.id;
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: piiMarkFn, args: [word, 'name'] });
+      last = []; var made = 0, segs = 0, skipped = 0;
+      (res || []).forEach(function (r) {
+        var v = r && r.result;
+        if (!v) return;
+        if (v.undo && v.undo.length) last.push({ frameId: r.frameId, items: v.undo });
+        made += v.made || 0; segs += v.segs || 0; skipped += (v.skipped || []).length;
+      });
+      if (undoB) undoB.disabled = !last.length;
+      if (msg) {
+        msg.textContent = made
+          ? ('\u0627\u062A\u0639\u0644\u0651\u0645 ' + made + ' \u0645\u0631\u0629 \u0641\u064A ' + segs + ' \u0633\u064A\u062C\u0645\u0646\u062A' + (skipped ? (' \u00B7 \u0633\u064A\u0628\u062A ' + skipped + ' \u0645\u0639\u0644\u0651\u0645\u0629 \u0628\u0646\u0648\u0639 \u062A\u0627\u0646\u064A') : ''))
+          : '\u0645\u0641\u064A\u0634 \u062D\u0627\u062C\u0629 \u0627\u062A\u0639\u0644\u0651\u0645\u062A';
+        msg.className = 'note ' + (made ? 'ok' : '');
+      }
+    } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
+  };
+})();
+
+// ---- pre-submit check: empty text, missing sentiment, Latin words in Arabic (By svmovo, Dec 19)
+(function () {
+  var go = document.getElementById('prego'), list = document.getElementById('prelist'), msg = document.getElementById('premsg');
+  if (!go) return;
+  function preFn() {
+    function num(ta) {
+      var row = ta.closest('tr, [data-seg-row], li');
+      if (row) {
+        var ix = row.querySelector('.pw-seg-play-idx');
+        if (ix && ix.textContent.trim()) return ix.textContent.trim();
+        var di = row.getAttribute('data-idx') || row.getAttribute('data-index');
+        if (di) return String(di);
+        var cell = row.querySelector('td, th');
+        if (cell && /^\d+$/.test(cell.textContent.trim())) return cell.textContent.trim();
+      }
+      return '';
+    }
+    var AR = /[\u0621-\u064A]/g, AR_ALL = /[\u0621-\u064A]/;
+    var all = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text');
+    var empty = [], sent = [], latin = [];
+    for (var i = 0; i < all.length; i++) {
+      var ta = all[i], v = ta.value || '', t = v.trim();
+      var n = num(ta) || String(i + 1);
+      if (!t) { empty.push({ i: i, n: n }); continue; }
+      var row = ta.closest('tr, [data-seg-row], li');
+      var sel = row ? row.querySelector('select[data-field="sentiment"]') : null;
+      if (sel && !String(sel.value || '').trim()) sent.push({ i: i, n: n });
+      var ar = (t.match(AR) || []).length, total = t.replace(/\s/g, '').length || 1;
+      if (AR_ALL.test(t) && ar / total > 0.5) {
+        var words = t.match(/[A-Za-z][A-Za-z'’-]{1,}/g) || [];
+        if (words.length) latin.push({ i: i, n: n, words: words.slice(0, 12), count: words.length });
+      }
+    }
+    return { empty: empty, sent: sent, latin: latin };
+  }
+  function jumpFn(i) {
+    var all = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text'), ta = all[i];
+    if (!ta) return false;
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { ta.scrollIntoView(); } catch (x) {} }
+    try { ta.focus(); } catch (e) {}
+    return true;
+  }
+  go.onclick = async function () {
+    if (msg) { msg.textContent = '\u0628\u064A\u0641\u062D\u0635...'; msg.className = 'note'; }
+    if (list) list.innerHTML = '';
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      var tab = tabs && tabs[0]; if (!tab) throw new Error('\u0645\u0641\u064A\u0634 \u062A\u0627\u0628');
+      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: preFn });
+      var empty = [], sent = [], latin = [];
+      (res || []).forEach(function (r) { var v = r && r.result; if (!v) return; empty = empty.concat(v.empty || []); sent = sent.concat(v.sent || []); latin = latin.concat(v.latin || []); });
+      function row(label, sub, i) {
+        var b = document.createElement('button');
+        b.className = 'sec'; b.style.display = 'flex'; b.style.justifyContent = 'space-between'; b.style.width = '100%'; b.style.marginTop = '6px';
+        b.innerHTML = '<span>' + label + '</span><b style="color:#8fd0e8;font-size:11px">' + sub + '</b>';
+        b.onclick = function () { chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: jumpFn, args: [i] }).catch(function () {}); };
+        list.appendChild(b);
+      }
+      if (list) {
+        empty.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0645\u0641\u064A\u0634 \u0646\u0635', '\u0641\u0627\u0636\u064A', x.i); });
+        sent.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0645\u0641\u064A\u0634 sentiment', '\u2014', x.i); });
+        latin.forEach(function (x) { row('\u0633\u064A\u062C\u0645\u0646\u062A ' + x.n + ' \u2014 \u0643\u0644\u0645\u0627\u062A \u0644\u0627\u062A\u064A\u0646\u064A\u0629', String(x.count), x.i); });
+      }
+      if (msg) {
+        var bits = [];
+        if (empty.length) bits.push(empty.length + ' \u0645\u0646 \u063A\u064A\u0631 \u0646\u0635');
+        if (sent.length) bits.push(sent.length + ' \u0645\u0646 \u063A\u064A\u0631 sentiment');
+        if (latin.length) bits.push(latin.length + ' \u0641\u064A\u0647\u0645 \u0643\u0644\u0645\u0627\u062A \u0644\u0627\u062A\u064A\u0646\u064A\u0629');
+        msg.textContent = bits.length ? bits.join(' \u00B7 ') : '\u0643\u0644 \u062D\u0627\u062C\u0629 \u062A\u0645\u0627\u0645';
+        msg.className = 'note ' + (bits.length ? 'ok' : '');
       }
     } catch (e) { if (msg) { msg.textContent = '\u0645\u0642\u062F\u0631\u062A\u0634: ' + String(e && e.message || e); msg.className = 'note err'; } }
   };

@@ -114,3 +114,6 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 - The same-speaker merge prompt is answered: while a cleanup run is active, the page's own «These segments don't look like a clear split — merge anyway?» confirm returns yes; every other confirm is left alone and the original is restored when the run ends.
 - Nothing else changes: extend-clip by data-side, extend-forward / extend-back from the row text, merge-gap only under 2 seconds and never on «cuts mid-utterance», and the same forbidden list. By svmovo
 
+## v1.19.10
+- Bulk PII from the search block: under the search results there is a name field and a button «علّم الكل PII — Name». It marks that word as a Name everywhere in the unit in one pass — whole word only (سامي is marked, سامية is not; a leading و or ف still counts), skipping anything already marked as a PII of another type and reporting how many it skipped. It says how many marks it made and in how many segments, and one «رجوع» undoes the whole pass.
+- A read-only «قبل التسليم» card next to بحث: it lists every segment whose text is empty after trimming, every segment whose sentiment is still empty, and how many Latin-script words sit inside segments that are mostly Arabic. Each row jumps to its segment. It never changes or deletes a segment, and it never presses Submit. By svmovo

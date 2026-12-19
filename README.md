@@ -159,3 +159,7 @@ Auto correction is gone: nothing changes your text without a button press any mo
 Not speech has its own shortcut in the Alt list, default Alt+E. It presses «Not speech» on the red row of the segment you are in and nothing else: no red row on that segment, no press. Not speech cannot be undone the way a trim can, which is why it only ever touches the row of the segment you are standing on.
 
 By svmovo
+
+## v1.19.19
+
+My edits carries a Show button on the collapsed card instead of a small chevron: press Show and every saved rule appears with its edit and delete controls, press Hide and it folds away again. Still collapsed by default, still with the count next to the name. By svmovo

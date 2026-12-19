@@ -1085,10 +1085,24 @@ async function pwtRunAllFrames(tabId, kind) {
 // ---- My edits: the saved permanent rules, collapsed by default (By svmovo, Dec 20)
 (function () {
   var hd = document.getElementById('ruleshd'), bodyEl = document.getElementById('rulesbody'),
-      list = document.getElementById('ruleslist'), cnt = document.getElementById('rulescnt');
+      list = document.getElementById('ruleslist'), cnt = document.getElementById('rulescnt'),
+      tog = document.getElementById('rulestog');
   if (!hd || !list) return;
   var open = false;
-  hd.onclick = function () { open = !open; bodyEl.hidden = !open; hd.classList.toggle('open', open); if (open) load(); };
+  function paint() {
+    if (tog) tog.textContent = open ? 'Hide' : 'Show';
+    if (tog) tog.title = open ? 'Hide the saved rules' : 'Show every rule you saved';
+  }
+  function toggle() {
+    open = !open;
+    bodyEl.hidden = !open;
+    hd.classList.toggle('open', open);
+    paint();
+    if (open) load();
+  }
+  hd.onclick = toggle;
+  if (tog) tog.onclick = function (e) { e.stopPropagation(); toggle(); };
+  paint();
   function save(arr) { chrome.storage.local.set({ pwtRules: arr }); }
   function load() { chrome.storage.local.get({ pwtRules: [] }, function (r) { draw(Array.isArray(r.pwtRules) ? r.pwtRules : []); }); }
   function draw(rules) {

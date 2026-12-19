@@ -64,8 +64,7 @@ button{font-family:inherit}
 .card.tight .kbtn{min-width:34px}
 .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;user-select:none}
 .hd .cnt{font:600 11px Consolas,monospace;color:#9ec8e0;background:rgba(255,255,255,.06);border:1px solid rgba(150,190,235,.18);border-radius:9px;padding:2px 7px}
-.hd .car{transition:transform .15s;color:#8695a8;font-size:11px}
-.hd.open .car{transform:rotate(90deg)}
+.btn.tog{padding:5px 14px;font-size:12px;font-weight:700;border-radius:10px;flex:none;min-width:62px}
 .rrow{display:flex;align-items:center;gap:6px;margin-top:6px}
 .rrow .tin{flex:1;width:auto;min-width:0}
 .rrow .tin.bad{border-color:rgba(240,166,176,.55)}
@@ -122,7 +121,7 @@ button{font-family:inherit}
 </div>
 
 <div class="card">
-<div class="hd" id="ruleshd"><div class="card-title" style="margin:0">My edits <span class="cnt" id="rulescnt">0</span></div><span class="car">&#9654;</span></div>
+<div class="hd" id="ruleshd"><div class="card-title" style="margin:0">My edits <span class="cnt" id="rulescnt">0</span></div><button class="btn tog" id="rulestog">Show</button></div>
 <div id="rulesbody" hidden>
 <div id="ruleslist"></div>
 <div id="rulesmsg" class="rnote">Permanent rules apply when you press Fix All. A one-character rule is marked and Fix All skips it unless you switch it on here.</div>

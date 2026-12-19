@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'], delKey: 'Alt+Digit6', copyKey: 'Alt+Digit7', pasteKey: 'Alt+Digit8' };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC' };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -271,7 +271,7 @@
 
   // ---- tag shortcuts (By svmovo): Alt+1 [breath], Alt+2 [laugh], Alt+3 [other_vocalization], inserted at the cursor with a space on both sides
   var TAG_NAMES = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
-  var DEF_TAG_KEYS = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
+  var DEF_TAG_KEYS = ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'];
   function tagCombo(e) {
     var p = [];
     if (e.ctrlKey) p.push('Ctrl');

@@ -119,16 +119,24 @@ if (csBtn) csBtn.onclick = async function () {
 
 // ---- tag shortcuts ([breath], [laugh], [other_vocalization]) ----
 (async function () {
-  var DEF = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
+  var DEF = ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'];
   var TAGS = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
-  var DELDEF = 'Alt+Digit6';
-  var COPYDEF = 'Alt+Digit7', PASTEDEF = 'Alt+Digit8';
+  var DELDEF = 'Alt+Backquote';
+  var COPYDEF = 'Alt+KeyX', PASTEDEF = 'Alt+KeyC';
   var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF });
   var keys = DEF.slice();
+  var OLDTAG = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
   if (Array.isArray(s.tagKeys)) for (var z = 0; z < s.tagKeys.length && z < DEF.length; z++) if (s.tagKeys[z]) keys[z] = s.tagKeys[z];
+  // v1.19.17: the old default order (1,2,3,4,5) becomes 1,3,2,Q,W; old delete/copy/paste defaults move to ` X C
+  if (keys.join() === OLDTAG.join()) { keys = DEF.slice(); chrome.storage.local.set({ tagKeys: keys }); }
   var del = (typeof s.delKey === 'string' && s.delKey) ? s.delKey : DELDEF;
   var copyK = (typeof s.copyKey === 'string' && s.copyKey) ? s.copyKey : COPYDEF;
   var pasteK = (typeof s.pasteKey === 'string' && s.pasteKey) ? s.pasteKey : PASTEDEF;
+  var mig = {};
+  if (del === 'Alt+Digit6') { del = DELDEF; mig.delKey = del; }
+  if (copyK === 'Alt+Digit7') { copyK = COPYDEF; mig.copyKey = copyK; }
+  if (pasteK === 'Alt+Digit8') { pasteK = PASTEDEF; mig.pasteKey = pasteK; }
+  if (Object.keys(mig).length) chrome.storage.local.set(mig);
   var audio = [].concat(s.keysMap || [], s.keysAll || []).filter(Boolean);
   var box = document.getElementById('tagrows'), err = document.getElementById('tagerr');
   if (!box) return;
@@ -234,8 +242,8 @@ if (csBtn) csBtn.onclick = async function () {
       drow.append(dname, dinp, dx); box.appendChild(drow);
     }
     extraRow('del', "Delete a character", DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
-    extraRow('copy', "Copy", 'Alt+Digit7', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
-    extraRow('paste', "Paste", 'Alt+Digit8', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
+    extraRow('copy', "Copy", 'Alt+X', function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
+    extraRow('paste', "Paste", 'Alt+C', function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
   }
   draw();
 })();
@@ -676,43 +684,6 @@ async function pwtRunAllFrames(tabId, kind) {
   }
   go.onclick = run;
   inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } };
-})();
-
-// ---- the Alt shortcuts as buttons, run on the page (By svmovo, Dec 18)
-(function () {
-  var box = document.getElementById('scbtns'), msg = document.getElementById('scmsg');
-  if (!box) return;
-  var ITEMS = [
-    ['Alt+1', '[breath]', 'insertTag'],
-    ['Alt+3', '[laugh]', 'insertTag'],
-    ['Alt+2', '[other_vocalization]', 'insertTag'],
-    ['Alt+Q', '\u0622\u0622', 'insertTag'],
-    ['Alt+W', '\u0627\u0645\u0645', 'insertTag'],
-    ['Alt+`', "Delete a character", 'deleteChar'],
-    ['Alt+X', "Copy", 'copySegment'],
-    ['Alt+C', "Paste", 'pasteSegment']
-  ];
-  function runFn(name, arg) {
-    var K = window.__pwKeys;
-    if (!K || !K[name]) return false;
-    if (name === 'insertTag') K.insertTag(arg); else K[name]();
-    return true;
-  }
-  ITEMS.forEach(function (it) {
-    var b = document.createElement('button');
-    b.className = 'btn'; b.style.margin = '0 0 6px 6px'; b.style.padding = '7px 11px'; b.style.fontSize = '12px';
-    b.textContent = it[1] + '  ' + it[0];
-    b.onclick = async function () {
-      try {
-        var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
-        var r = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, world: 'MAIN', func: runFn, args: [it[2], it[1]] });
-        var ok = (r || []).some(function (x) { return x && x.result; });
-        if (msg) { msg.textContent = ok ? ("Done: " + it[1]) : "Open the unit page and pick a segment first"; msg.className = 'note ' + (ok ? 'ok' : 'err'); }
-      } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
-    };
-    box.appendChild(b);
-  });
 })();
 
 // ---- show / hide the floating letters card on the page (By svmovo, Dec 18)

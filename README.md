@@ -130,3 +130,12 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 - One undo puts every segment edge back the way it was. By svmovo
 ## v1.19.14
 - Topics: three is a hard minimum and nine the maximum. Only names from the official list are used, exactly as listed, and none repeats. If fewer than three can be justified from the unit, nothing is added and the popup says why instead of padding with weak ones. By svmovo
+## v1.19.15
+- The floating letters card never scrolls now: it is sized to its content and the buttons wrap onto as many rows as they need, all of them always visible, with no fixed height and no clipped second row.
+- Dragging works from the small dotted handle at the top right only. Pressing a letter never starts a drag.
+- The frame is simple: a 1px border, tight padding, no shadow and no outer ring, as small as the buttons allow. Resize from the bottom-left corner; position and width are remembered. By svmovo
+## v1.19.16
+- The «Shortcuts as buttons» block is gone from the popup, with its explanation line. The Alt keys still work on the keyboard; the Tag shortcuts section is untouched. By svmovo
+## v1.19.17
+- The shortcut rows are in this order with these keys: [breath] Alt+1, [laugh] Alt+3, [other_vocalization] Alt+2, آآ Alt+Q, امم Alt+W, Delete a character Alt+`, Copy Alt+X, Paste Alt+C. Each row stays editable and keeps its reset arrow.
+- A saved set that still matches the old defaults (1,2,3,4,5 and Alt+6/7/8) moves to the new keys once, so the change lands without touching anything he customised. By svmovo

@@ -87,8 +87,9 @@ button{font-family:inherit}
 <div class="card">
 <div class="card-title">Fix All / Clean Up Warnings</div>
 <div class="trow"><button class="btn" id="fixall">Fix All</button><button class="btn" id="cleanw">Clean Up Warnings</button></div>
+<div class="trow"><button class="btn" id="cleanundo" disabled>Undo the cleanup</button></div>
 <div id="fixmsg" class="note"></div>
-<div id="cleanmsg" class="note">Works on each warning row on its own: Extend start / Extend end / Extend Forward / Extend Back from the row's own wording, and Merge for same-speaker splits under 2 seconds. It leaves anything that cuts mid-utterance or has an unclear side and reports it. No Dismiss, no Not speech, no Submit.</div>
+<div id="cleanmsg" class="note">Extends first, then merges, then trims what it touched, so no segment is left with silence at its edges. A merge only happens when the page found no speech in that gap: if its own «speech … has no segment» row covers the stretch, it extends over that speech first. It reports every segment it touched. No Dismiss, no Not speech, no Add segment, no play, no Submit, and no trim-to-meet (that one is for overlaps).</div>
 </div>
 
 <div class="card">
@@ -115,9 +116,9 @@ button{font-family:inherit}
 </div>
 
 <div class="card">
-<div class="card-title">Accent</div>
+<div class="card-title">Speaker metadata</div>
 <button class="btn" id="accentgo">Fill Egyptian Arabic</button>
-<div id="accentmsg" class="note">Fills the Accent field only, and touches nothing else in Speaker Metadata.</div>
+<div id="accentmsg" class="note">Per speaker row: Accent = Egyptian Arabic, «extra speaker present?» = No, and Sex = Male or Female only when that speaker's own words point one way with no contradiction. Mixed or neutral wording is left alone and listed for you. Child / Synthetic / Pre-recorded are never touched.</div>
 </div>
 
 <div class="card">

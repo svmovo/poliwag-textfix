@@ -474,13 +474,19 @@ async function pwtRunAllFrames(tabId, kind) {
     var allDone = states.every(function (v) { return v.done; });
     if (allDone) break;
   }
-  var out = { merged: 0, extended: 0, filled: 0, skipped: [], failed: [], deadair: 0, noaction: 0, frames: states.length };
+  var out = { merged: 0, extended: 0, trimmed: 0, filled: 0, accent: 0, sex: 0, extra: 0, skipped: [], failed: [], needsEye: [], report: [], deadair: 0, noaction: 0, frames: states.length };
   states.forEach(function (st) {
     var r = st.r || {};
     if (r.error) out.failed.push(r.error);
     out.merged += r.merged || 0;
     out.extended += r.extended || 0;
     out.filled += r.filled || 0;
+    out.trimmed += r.trimmed || 0;
+    out.accent += r.accent || 0;
+    out.sex += r.sex || 0;
+    out.extra += r.extra || 0;
+    if (r.needsEye) out.needsEye = out.needsEye.concat(r.needsEye);
+    if (r.report) out.report = out.report.concat(r.report);
     out.deadair += r.deadair || 0;
     out.noaction += r.noaction || 0;
     if (r.skipped) out.skipped = out.skipped.concat(r.skipped);
@@ -503,18 +509,37 @@ async function pwtRunAllFrames(tabId, kind) {
       if (!r || !r.frames) { m.textContent = "No frame answered — reload the page"; m.className = 'note err'; return; }
       if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = "Nothing to extend or merge"; m.className = 'note'; return; }
       var parts = [];
-      if (r.extended) parts.push("Extended " + r.extended);
+      if (r.extended) parts.push("extended " + r.extended);
       if (r.merged) parts.push("merged " + r.merged);
-      var line = parts.length ? parts.join(" and ") : "Nothing was done";
-      if (r.skipped && r.skipped.length) line += " — left alone: " + r.skipped.length;
-      if (r.deadair) line += " — silence rows: " + r.deadair;
-      if (r.noaction) line += " — rows with no buttons: " + r.noaction;
-      if (r.failed && r.failed.length) line += " — failed: " + r.failed.length;
+      if (r.trimmed) parts.push("trimmed " + r.trimmed);
+      var line = parts.length ? ("Done: " + parts.join(", ")) : "Nothing was done";
+      if (r.report && r.report.length) line += "\n" + r.report.join("\n");
+      if (r.skipped && r.skipped.length) line += "\nLeft alone: " + r.skipped.slice(0, 8).join(" | ") + (r.skipped.length > 8 ? " (+" + (r.skipped.length - 8) + ")" : "");
+      if (r.failed && r.failed.length) line += "\nFailed: " + r.failed.slice(0, 5).join(" | ");
       m.textContent = line;
       m.className = 'note ok';
+      var u = document.getElementById('cleanundo');
+      if (u) { u.disabled = !(r.extended || r.merged || r.trimmed); u.title = u.disabled ? '' : 'Put the segment edges back the way they were'; }
     } catch (e) {
       m.textContent = "Couldn't: " + String(e.message || e); m.className = 'note err';
     } finally { b.disabled = false; }
+  };
+})();
+
+// ---- undo the last cleanup run: put the segment edges back
+(function () {
+  var b = document.getElementById('cleanundo'), m = document.getElementById('cleanmsg');
+  if (!b) return;
+  b.onclick = async function () {
+    b.disabled = true;
+    try {
+      var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
+      if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
+      var res = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_UNDO_CLEAN' }).catch(function () { return null; });
+      if (!res) { m.textContent = "Nothing to undo"; m.className = 'note'; return; }
+      m.textContent = res.restored ? ("Put back " + res.restored + " segments") : "Nothing to put back";
+      m.className = 'note ' + (res.restored ? 'ok' : '');
+    } catch (e) { m.textContent = "Couldn't: " + String(e.message || e); m.className = 'note err'; }
   };
 })();
 
@@ -530,9 +555,16 @@ async function pwtRunAllFrames(tabId, kind) {
       if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
       var r = await pwtRunAllFrames(tab.id, 'accent');
       if (!r || !r.frames) { m.textContent = "No frame answered — reload"; m.className = 'note err'; return; }
-      if (r.filled) { m.textContent = "Egyptian Arabic filled in " + r.filled + " fields"; m.className = 'note ok'; return; }
-      var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || "No Accent field found";
-      m.textContent = "Left alone: " + why; m.className = 'note err';
+      var bits = [];
+      if (r.accent) bits.push("accent " + r.accent);
+      if (r.sex) bits.push("sex " + r.sex);
+      if (r.extra) bits.push("extra speaker = No");
+      var line = bits.length ? ("Filled: " + bits.join(", ")) : "Nothing was filled";
+      if (r.needsEye && r.needsEye.length) line += "\nNeeds your eye: " + r.needsEye.join(" | ");
+      var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || "";
+      if (why) line += "\n" + why;
+      m.textContent = line;
+      m.className = 'note ' + (bits.length ? 'ok' : 'err');
     } catch (e) { m.textContent = "Couldn't: " + String(e.message || e); m.className = 'note err'; }
     finally { b.disabled = false; }
   };

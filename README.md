@@ -122,3 +122,9 @@ Parsers rebuilt on the live wording: merge rows are read from «only 1.56s befor
 - The letters card is the floating window: press Show in the popup and it mounts on the Maven page and stays there after you close the popup. Drag it from any empty part, resize it from the corner, and it remembers its position and size. No header.
 - Everything else lives in the popup that opens from the toolbar icon: channels, Fix All / Clean Up Warnings, search in the unit, replace, the pad setup, the before-submit check, topics and shortcuts.
 - All controls and labels are English now. Only the content stays Arabic: the letters on the pad, the word chips and anything you type. By svmovo
+## v1.19.13
+- Clean Up Warnings now leaves each segment clean instead of only pressing the fix button: it extends first, then merges, then trims the segments it touched, and it reports every segment by number.
+- Speech or silence is decided from the page's own analysis and, where it is missing, from the channel audio: the page keeps one WAV per channel in its <audio> element, and the extension reads just the window in question and compares its energy to the file's own noise floor. Nothing is played and nothing leaves the browser.
+- A merge only happens when the gap really is silence; a stretch that holds speech is extended over first. A trim only removes a window the audio says is silence.
+- Speaker metadata: the Egyptian Arabic button also answers «extra speaker present? = No» and fills Sex = Male/Female, but only from that speaker's own wording and only when nothing contradicts it; anything mixed or neutral is left alone and listed for you. Child, Synthetic and Pre-recorded are never touched.
+- One undo puts every segment edge back the way it was. By svmovo

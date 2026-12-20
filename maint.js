@@ -233,6 +233,35 @@
   }
 
   // ---- the whole run: extends and merges first, then trim what they touched
+  function segTimes(doc, idx) {
+    var rows = doc.querySelectorAll('tr.pw-seg, [data-seg-row]');
+    for (var i = 0; i < rows.length; i++) {
+      if (String(segOf(rows[i])) !== String(idx)) continue;
+      var s = rows[i].querySelector('input[data-field="start"], [data-field="start"]');
+      var e = rows[i].querySelector('input[data-field="end"], [data-field="end"]');
+      var ta = rows[i].querySelector('textarea[data-field="text"], textarea.pw-seg-text, textarea');
+      return { s: s ? tsec(s.value) : null, e: e ? tsec(e.value) : null, text: ta ? String(ta.value || '') : '' };
+    }
+    return null;
+  }
+  function neighbours(doc) {
+    var rows = doc.querySelectorAll('tr.pw-seg, [data-seg-row]'), out = [];
+    for (var i = 0; i < rows.length; i++) out.push({ idx: segOf(rows[i]), s: (function () { var e = rows[i].querySelector('[data-field="start"]'); return e ? tsec(e.value) : null; })(), e: (function () { var e = rows[i].querySelector('[data-field="end"]'); return e ? tsec(e.value) : null; })() });
+    out.sort(function (a, b) { return (a.s == null ? 1e9 : a.s) - (b.s == null ? 1e9 : b.s); });
+    return out;
+  }
+  // the stretch an extend would actually cover, worked out from the segment times when the row does not name it
+  function extendWindow(doc, seg, side) {
+    var list = neighbours(doc), me = -1, i;
+    for (i = 0; i < list.length; i++) if (String(list[i].idx) === String(seg)) { me = i; break; }
+    if (me < 0) return null;
+    var a = null, b = null;
+    if (side === 'forward' || side === 'end') { a = list[me].e; b = me + 1 < list.length ? list[me + 1].s : null; }
+    else { a = me > 0 ? list[me - 1].e : null; b = list[me].s; }
+    if (a == null || b == null || !(b > a)) return null;
+    return [a, b];
+  }
+
   async function run(doc) {
     var out = { merged: 0, extended: 0, trimmed: 0, skipped: [], failed: [], touched: {}, report: [], snap: null };
     confirmPatch(true);
@@ -262,7 +291,17 @@
         if (ALLOW.indexOf(act) < 0) { out.skipped.push('not allowed: ' + act); break; }
         if (NEVER.indexOf(act) >= 0 || SUBMIT.test(item.text)) { out.skipped.push('blocked: ' + act); break; }
         // the row names the stretch it would cover: if the channel audio there is silence, leave it
+        var mine = segTimes(doc, item.seg);
+        if (mine && !String(mine.text || '').trim()) {
+          out.skipped.push('extend skipped: segment ' + (item.seg == null ? '?' : item.seg) + ' has no text, so there is nothing to extend — ' + item.text);
+          parkedExt[item.text] = true;
+          continue;
+        }
         var rng = /\b(\d+:\d+(?:\.\d+)?)\s*[\u2013\u2014-]\s*(\d+:\d+(?:\.\d+)?)\b/.exec(item.text || '');
+        if (!rng) {
+          var win = extendWindow(doc, item.seg, item.kind);
+          if (win) rng = [null, win[0].toFixed(2), win[1].toFixed(2)];
+        }
         if (rng) {
           var u0 = laneUrl(doc, chanOf(doc, item.seg));
           if (u0) {
@@ -360,6 +399,21 @@
         if (it.kind === 'trim' && (it.seg === null || !touched[it.seg])) { out.skipped.push('#' + it.seg + ' silence left (not touched by this run)'); return; }
         if (!it.kind) out.skipped.push(it.reason + ' — ' + it.text);
       });
+      // what is still flagged at the end, so nothing is left silently
+      try {
+        var errs = doc.querySelectorAll('li.pw-flag-error, .pw-flag-error');
+        var wrn = doc.querySelectorAll('li.pw-flag-warning, .pw-flag-warning');
+        out.left = { errors: errs.length, warnings: wrn.length, rows: [] };
+        var all = [];
+        for (var q = 0; q < errs.length; q++) all.push({ el: errs[q], kind: 'error' });
+        for (var q2 = 0; q2 < wrn.length; q2++) all.push({ el: wrn[q2], kind: 'warning' });
+        for (var q3 = 0; q3 < all.length && q3 < 40; q3++) {
+          var rowEl = all[q3].el, acts = [], bs = rowEl.querySelectorAll('button');
+          for (var q4 = 0; q4 < bs.length; q4++) { var ac = bs[q4].getAttribute('data-action') || ''; if (ac && acts.indexOf(ac) < 0) acts.push(ac); }
+          out.left.rows.push(all[q3].kind + ' (segment ' + (segOf(rowEl) == null ? '?' : segOf(rowEl)) + '): ' + String(rowEl.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 90) + ' [' + acts.join(', ') + ']');
+        }
+        if (all.length) out.report.push('Still flagged after the cleanup: ' + errs.length + ' error row(s), ' + wrn.length + ' warning row(s). Press the row key on the segment to clear them one by one.');
+      } catch (e) {}
       return out;
     } finally { confirmPatch(false); }
   }

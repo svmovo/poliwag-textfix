@@ -183,3 +183,19 @@ Replace, Fix All and Search now share the maintenance path's self-heal: they che
 Alt+E is no longer Not speech. It is the red-row fix: on the focused segment's red row it presses extend end, extend start, trim end or trim start, whichever that row offers, with the cleanup's precedence when several apply, and it says which action it found when the row offers none of them. It never presses Not speech.
 
 Speaker metadata now attempts every speaker row, reads the real id from data-key (then data-idx, then the name cell) instead of guessing from a missing attribute, and reports one line per speaker with the evidence, for example «channel-0.speaker-1: accent set, sex female (رايحة، يا أستاذة)» or «channel-1.speaker-1: accent set, sex left alone, neutral wording (feminine 1, masculine 0)». Nothing is skipped silently, including a value that was already set, and it never guesses when the wording is neutral. By svmovo
+
+## v1.19.23
+
+Replace and Fix All write through the page's own editing pipeline (execCommand insertText) instead of only setting the value, so the page keeps the change instead of putting its old text back, and the result line now says how many segments the page reverted if it does.
+
+Clean Up no longer extends a segment that has no text, and when a row does not name the time range it would cover, the extension works the range out from the segment times and checks the channel audio there before extending, so it does not extend into silence. After the run it lists how many error and warning rows are still there, with the actions each one offers, so nothing is left silently.
+
+Alt+A is now «Not speech / fix the row»: on a red error row it presses Not speech and never extends; on a yellow warning row it presses extend end, extend start, trim end or trim start, whichever that row offers, and says which action it found when it offers none. It is still rebindable and resettable.
+
+Add Topics never refuses a short list any more: one or two justified topics go in instead of nothing.
+
+Two word pairs are saved as his own editable rules: قلي becomes قولي, and ثلاثة becomes تلاتة. They show in My edits like any other rule and he can change or delete them.
+
+Tag shortcuts gain two empty slots: type your own word and press your own key, and that word drops into the segment at the cursor.
+
+The arrow at the top right of the Maven page no longer slides left when the panel opens: it stays in the corner, on top of the panel. By svmovo

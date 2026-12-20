@@ -117,8 +117,8 @@ if (csBtn) csBtn.onclick = async function () {
   var DEF = ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'];
   var TAGS = ['[breath]', '[laugh]', '[other_vocalization]', 'آآ', 'امم'];
   var DELDEF = 'Alt+Backquote';
-  var COPYDEF = 'Alt+KeyX', PASTEDEF = 'Alt+KeyC', NSDEF = 'Alt+KeyE';
-  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF, nsKey: NSDEF });
+  var COPYDEF = 'Alt+KeyX', PASTEDEF = 'Alt+KeyC', NSDEF = 'Alt+KeyA';
+  var s = await chrome.storage.local.get({ tagKeys: DEF, keysMap: ['Digit1', 'Digit2', '', ''], keysAll: ['Digit4', ''], delKey: DELDEF, copyKey: COPYDEF, pasteKey: PASTEDEF, nsKey: NSDEF, customKeys: [{ key: '', word: '' }, { key: '', word: '' }] });
   var keys = DEF.slice();
   var OLDTAG = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3', 'Alt+Digit4', 'Alt+Digit5'];
   if (Array.isArray(s.tagKeys)) for (var z = 0; z < s.tagKeys.length && z < DEF.length; z++) if (s.tagKeys[z]) keys[z] = s.tagKeys[z];
@@ -128,6 +128,9 @@ if (csBtn) csBtn.onclick = async function () {
   var copyK = (typeof s.copyKey === 'string' && s.copyKey) ? s.copyKey : COPYDEF;
   var pasteK = (typeof s.pasteKey === 'string' && s.pasteKey) ? s.pasteKey : PASTEDEF;
   var nsK = (typeof s.nsKey === 'string' && s.nsKey) ? s.nsKey : NSDEF;
+  if (nsK === 'Alt+KeyE') { nsK = NSDEF; chrome.storage.local.set({ nsKey: NSDEF }); }
+  var custom = (Array.isArray(s.customKeys) ? s.customKeys : []).map(function (x) { return { key: String((x && x.key) || ''), word: String((x && x.word) || '') }; });
+  while (custom.length < 2) custom.push({ key: '', word: '' });
   var mig = {};
   if (del === 'Alt+Digit6') { del = DELDEF; mig.delKey = del; }
   if (copyK === 'Alt+Digit7') { copyK = COPYDEF; mig.copyKey = copyK; }
@@ -240,7 +243,31 @@ if (csBtn) csBtn.onclick = async function () {
     extraRow('del', "Delete a character", DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
     extraRow('copy', "Copy", COPYDEF, function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
     extraRow('paste', "Paste", PASTEDEF, function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
-    extraRow('ns', "Fix the red row", NSDEF, function () { return nsK; }, function (c) { nsK = c; chrome.storage.local.set({ nsKey: c }); });
+    extraRow('ns', "Not speech / fix the row", NSDEF, function () { return nsK; }, function (c) { nsK = c; chrome.storage.local.set({ nsKey: c }); });
+    // two slots of his own: type the word, press the key (By svmovo, Dec 21)
+    [0, 1].forEach(function (ci) {
+      var crow = document.createElement('div'); crow.className = 'krow';
+      var cw = document.createElement('input'); cw.type = 'text'; cw.className = 'tin'; cw.placeholder = 'Your word'; cw.dir = 'rtl';
+      cw.value = custom[ci].word || '';
+      cw.style.width = '110px';
+      cw.onchange = function () { custom[ci].word = String(cw.value || ''); chrome.storage.local.set({ customKeys: custom }); };
+      var ck = document.createElement('input'); ck.type = 'text'; ck.className = 'tin'; ck.value = pretty(custom[ci].key); ck.placeholder = 'Alt+…';
+      ck.onfocus = function () { ck.select(); };
+      ck.onkeydown = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (e.code === 'Escape') { draw(); return; }
+        if (/^(Control|Alt|Shift|Meta)/.test(e.code)) return;
+        var c = comboOf(e), m = problem(c);
+        if (!m && [del, copyK, pasteK, nsK].indexOf(c) >= 0) m = "That shortcut is already used by another shortcut";
+        if (!m) { for (var q = 0; q < custom.length; q++) if (q !== ci && custom[q].key === c) m = "That shortcut is already used by the other slot"; }
+        if (m) { err.textContent = m + " — put back as it was"; draw(); return; }
+        custom[ci].key = c; chrome.storage.local.set({ customKeys: custom }); err.textContent = ''; draw();
+      };
+      ck.onchange = function () { var c = parse(ck.value); if (c) { custom[ci].key = c; chrome.storage.local.set({ customKeys: custom }); } draw(); };
+      var cx = document.createElement('button'); cx.className = 'sec'; cx.innerHTML = PWT_ICON('x'); cx.title = 'Clear';
+      cx.onclick = function () { custom[ci] = { key: '', word: '' }; chrome.storage.local.set({ customKeys: custom }); draw(); };
+      crow.append(cw, ck, cx); box.appendChild(crow);
+    });
   }
   draw();
 })();
@@ -273,7 +300,7 @@ if (csBtn) csBtn.onclick = async function () {
   go.onclick = async function () {
     var list = parse(box.value);
     if (!list.length) { say("No known topic names in that text", 'err'); return; }
-    if (list.length < 3) { say("Only " + list.length + " topic" + (list.length === 1 ? "" : "s") + " could be justified — nothing was added. Three is the minimum; add more names from the list and try again.", 'err'); return; }
+    // he does not want a small list refused: one or two real topics go in
     var unknown = String(box.value).split(/\r?\n/).filter(function (l) { var x = norm(l); return x && !MAP[keyOf(x)]; }).length;
     say("Adding " + list.length + " topics…");
     try {
@@ -294,7 +321,7 @@ if (csBtn) csBtn.onclick = async function () {
   cp.onclick = async function () {
     var list = parse(box.value);
     if (!list.length) { say("No known topic names in that text", 'err'); return; }
-    if (list.length < 3) { say("Only " + list.length + " topic" + (list.length === 1 ? "" : "s") + " could be justified — nothing was added. Three is the minimum; add more names from the list and try again.", 'err'); return; }
+    // he does not want a small list refused: one or two real topics go in
     var txt = list.map(function (t) { return t.name + '\n' + t.desc; }).join('\n\n');
     try { await navigator.clipboard.writeText(txt); say("Copied — paste it into Maven yourself", 'ok'); } catch (e) { say("Couldn't copy", 'err'); }
   };
@@ -442,7 +469,7 @@ if (csBtn) csBtn.onclick = async function () {
       if (!reply) { say("Odd reply from the AI: " + norm(raw).slice(0, 170), 'err'); return; }
       var list = parseReply(reply);
       if (!list.length) { say("The AI returned names outside the 68: " + norm(reply).slice(0, 170), 'err'); return; }
-      if (list.length < 3) { say("The AI could justify only " + list.length + " topic(s), so nothing was added — three is the minimum. Paste more yourself if the unit really covers more.", 'err'); return; }
+      // fewer than three is fine now: whatever it justified goes in
       if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
       say("Adding " + list.length + " topics in Maven…");
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
@@ -795,19 +822,32 @@ async function pwtRunAllFrames(tabId, kind) {
   }
   function replFn(from, to, inside) {
     if (typeof window.pwtReplaceWord !== 'function') return null;
-    var all = segs(), changed = [];
+    function writeSeg(ta, newText) {
+      var w = ta.ownerDocument.defaultView || window;
+      try {
+        ta.focus();
+        ta.setSelectionRange(0, (ta.value || '').length);
+        var ok = ta.ownerDocument.execCommand('insertText', false, newText);
+        if (ok && ta.value === newText) { try { ta.blur(); } catch (x) {} return true; }
+      } catch (e) {}
+      try {
+        Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, newText);
+        ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+        ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      } catch (e2) {}
+      return ta.value === newText;
+    }
+    var all = segs(), changed = [], reverted = 0;
     for (var i = 0; i < all.length; i++) {
       var ta = all[i], v = ta.value || '';
       if (!v) continue;
       var r = window.pwtReplaceWord(v, from, to, !!inside);
       if (!r || !r.n || r.text === v) continue;
-      changed.push({ i: i, before: v, after: r.text, n: r.n });
-      var w = ta.ownerDocument.defaultView || window;
-      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, r.text);
-      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      var stuck = writeSeg(ta, r.text);
+      if (!stuck) reverted++;
+      changed.push({ i: i, before: v, after: r.text, n: r.n, stuck: stuck });
     }
-    return changed;
+    return { changed: changed, reverted: reverted };
   }
   function undoFn(changed) {
     var all = segs(), n = 0, skipped = 0;
@@ -841,12 +881,14 @@ async function pwtRunAllFrames(tabId, kind) {
       var have = await pwtEnsure(tab.id, 'fix');
       if (!have.ok) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; return; }
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to, inside] });
-      last = []; var total = 0, hits = 0, notLoaded = false;
+      last = []; var total = 0, hits = 0, notLoaded = false, reverted = 0;
       (res || []).forEach(function (r) {
         if (!r) return;
         if (r.result === null) { notLoaded = true; return; }
-        if (r.result && r.result.length) {
-          var items = r.result;
+        var out2 = r.result || {};
+        reverted += out2.reverted || 0;
+        if (out2.changed && out2.changed.length) {
+          var items = out2.changed;
           last.push({ frameId: r.frameId, changed: items });
           total += items.length;
           items.forEach(function (x) { hits += x.n || 0; });
@@ -866,6 +908,7 @@ async function pwtRunAllFrames(tabId, kind) {
       msg.textContent = total
         ? ('Replaced "' + from + '" (' + from.length + (from.length === 1 ? ' character' : ' characters') + ') with "' + to + '" in ' + total + ' segments, ' + hits + ' places' + (perm && perm.checked ? ' · saved as a permanent rule' : '') + (inside ? ' · inside words too' : ''))
         : ('No whole word "' + from + '" in this unit' + (inside ? '' : ' — tick «Replace inside words too» if you meant a part of a word'));
+      if (total && reverted) msg.textContent += ' · ' + reverted + ' segment(s) the page put back, so they did not change';
     } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
   oldI.addEventListener('input', function () { armed = ''; });
@@ -899,7 +942,22 @@ async function pwtRunAllFrames(tabId, kind) {
       }
       return out;
     }
-    var all = segs(), changed = [], skipped = [];
+    function writeSeg(ta, newText) {
+      var w = ta.ownerDocument.defaultView || window;
+      try {
+        ta.focus();
+        ta.setSelectionRange(0, (ta.value || '').length);
+        var ok = ta.ownerDocument.execCommand('insertText', false, newText);
+        if (ok && ta.value === newText) { try { ta.blur(); } catch (x) {} return true; }
+      } catch (e) {}
+      try {
+        Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, newText);
+        ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+        ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      } catch (e2) {}
+      return ta.value === newText;
+    }
+    var all = segs(), changed = [], skipped = [], reverted = 0;
     for (var i = 0; i < all.length; i++) {
       var ta = all[i], v = ta.value || '';
       if (!v) continue;
@@ -911,13 +969,11 @@ async function pwtRunAllFrames(tabId, kind) {
         else out = out.split(r.from).join(r.to || '');
       });
       if (!out || out === v) continue;
-      changed.push({ i: i, before: v, after: out, n: 0 });
-      var w = ta.ownerDocument.defaultView || window;
-      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, out);
-      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
+      var stuck = writeSeg(ta, out);
+      if (!stuck) reverted++;
+      changed.push({ i: i, before: v, after: out, n: 0, stuck: stuck });
     }
-    return { changed: changed, skipped: skipped };
+    return { changed: changed, skipped: skipped, reverted: reverted };
   }
   btn.onclick = async function () {
     if (msg) { msg.textContent = "Working…"; msg.className = 'note'; }
@@ -928,11 +984,12 @@ async function pwtRunAllFrames(tabId, kind) {
       if (!have.ok) { if (msg) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
-      var total = 0, missing = false, skipped = [], frames = [];
+      var total = 0, missing = false, skipped = [], frames = [], reverted = 0;
       (res || []).forEach(function (r) {
         if (!r) return;
         if (r.result === null) { missing = true; return; }
         var o = r.result || {};
+        reverted += o.reverted || 0;
         if (o.changed && o.changed.length) { frames.push({ frameId: r.frameId, changed: o.changed }); total += o.changed.length; }
         (o.skipped || []).forEach(function (x) { if (skipped.indexOf(x) < 0) skipped.push(x); });
       });
@@ -940,6 +997,7 @@ async function pwtRunAllFrames(tabId, kind) {
         var line = missing ? "fix.js answered but fixText is missing in every frame"
           : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
         if (!missing && skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
+        if (!missing && reverted) line += " · " + reverted + " segment(s) the page put back";
         msg.textContent = line;
         msg.className = 'note ' + (missing ? 'err' : (total ? 'ok' : ''));
       }
@@ -1204,7 +1262,16 @@ async function pwtRunAllFrames(tabId, kind) {
     list.appendChild(note);
   }
   chrome.storage.onChanged.addListener(function (ch) { if (ch.pwtRules && open) draw(Array.isArray(ch.pwtRules.newValue) ? ch.pwtRules.newValue : []); });
-  chrome.storage.local.get({ pwtRules: [] }, function (r) { if (cnt) cnt.textContent = String((r.pwtRules || []).length); });
+  chrome.storage.local.get({ pwtRules: [], pwtSeeded2: false }, function (r) {
+    var list = Array.isArray(r.pwtRules) ? r.pwtRules.slice() : [];
+    if (!r.pwtSeeded2) {
+      [{ from: '\u0642\u0644\u064a', to: '\u0642\u0648\u0644\u064a' }, { from: '\u062b\u0644\u0627\u062b\u0629', to: '\u062a\u0644\u0627\u062a\u0629' }].forEach(function (pair) {
+        if (!list.some(function (x) { return x && x.from === pair.from && x.to === pair.to; })) list.push({ from: pair.from, to: pair.to, inside: false, allowSingle: false });
+      });
+      chrome.storage.local.set({ pwtRules: list, pwtSeeded2: true });
+    }
+    if (cnt) cnt.textContent = String(list.length);
+  });
 })();
 
 // ---- the mic bubble on the page: shown and hidden from here (By svmovo, Dec 20)

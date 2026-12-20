@@ -37,7 +37,7 @@
   function clampY(y) { return Math.max(4, Math.min(y, window.innerHeight - 34)); }
   function apply() {
     arw.style.top = clampY(S.y) + 'px';
-    arw.style.right = S.open ? Math.max(0, S.w) + 'px' : '0px';
+    arw.style.right = '0px';   // always the top right corner, never slides left when the panel opens
     if (S.open) { drw.style.width = Math.max(320, Math.min(S.w, Math.round(window.innerWidth * 0.92))) + 'px'; }
     arw.classList.toggle('open', S.open);
     arw.title = S.open ? 'Close Poliwag Text Fix' : 'Poliwag Text Fix';

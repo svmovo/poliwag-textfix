@@ -1,7 +1,7 @@
 // By svmovo - Poliwag Text Fix: keyboard play/pause per channel (runs in the page itself).
 (function () {
   if (window.__pwKeys) return;
-  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC', nsKey: 'Alt+KeyE' };
+  var cfg = { on: true, keys: ['Digit1', 'Digit2', 'Digit3', ''], stopOthers: true, all: ['Digit4', ''], tagKeys: ['Alt+Digit1', 'Alt+Digit3', 'Alt+Digit2', 'Alt+KeyQ', 'Alt+KeyW'], delKey: 'Alt+Backquote', copyKey: 'Alt+KeyX', pasteKey: 'Alt+KeyC', nsKey: 'Alt+KeyA', customKeys: [{ key: '', word: '' }, { key: '', word: '' }] };
   var media = [];
   function track(el) { if (el && media.indexOf(el) < 0) media.push(el); return el; }
   try {
@@ -454,7 +454,66 @@
     }
     return null;
   }
+  function rowEls(ta) {
+    // every flag row that belongs to this segment, red first
+    var out = { red: [], warn: [] };
+    var node = ta;
+    for (var i = 0; i < 6 && node; i++) {
+      if (segCount(node) <= 1 && node.querySelectorAll) {
+        var errs = node.querySelectorAll('li.pw-flag-error, .pw-flag-error');
+        var wrn = node.querySelectorAll('li.pw-flag-warning, .pw-flag-warning');
+        if (errs.length || wrn.length) {
+          for (var a = 0; a < errs.length; a++) if (out.red.indexOf(errs[a]) < 0) out.red.push(errs[a]);
+          for (var b = 0; b < wrn.length; b++) if (out.warn.indexOf(wrn[b]) < 0) out.warn.push(wrn[b]);
+          return out;
+        }
+      }
+      node = node.parentElement;
+    }
+    return out;
+  }
+  function notSpeechBtn(row) {
+    var b = row.querySelector('button[data-action="dismiss-gap"][aria-label*="not speech" i], button[data-action="dismiss-gap"][aria-label*="Not speech"]');
+    if (b) return b;
+    var bs = row.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) {
+      var t = (bs[i].textContent || '') + ' ' + (bs[i].getAttribute('aria-label') || '');
+      if (/not\s*(a\s*)?speech/i.test(t)) return bs[i];
+    }
+    return null;
+  }
   function redFix(fromDock) {
+    var ta = targetTa(fromDock);
+    if (!ta) { toast("Click inside a segment first"); return false; }
+    var rows = rowEls(ta);
+    // a red error row: Not speech, never an extend
+    for (var i = 0; i < rows.red.length; i++) {
+      var ns = notSpeechBtn(rows.red[i]);
+      if (ns && !ns.disabled) {
+        try { ns.click(); } catch (e) { toast("Couldn't press it"); return false; }
+        toast("Not speech");
+        return true;
+      }
+    }
+    // a yellow warning row: whatever that row offers, extend or trim
+    for (var j = 0; j < rows.warn.length; j++) {
+      var pickW = pickRed(rows.warn[j]);
+      if (pickW) {
+        try { pickW.b.click(); } catch (e) { toast("Couldn't press it"); return false; }
+        toast(pickW.name.charAt(0).toUpperCase() + pickW.name.slice(1));
+        return true;
+      }
+    }
+    if (!rows.red.length && !rows.warn.length) { toast("No red or yellow row on this segment"); return false; }
+    var acts = [], all = rows.red.concat(rows.warn);
+    for (var k = 0; k < all.length; k++) {
+      var bs = all[k].querySelectorAll('button');
+      for (var m = 0; m < bs.length; m++) { var a = bs[m].getAttribute('data-action') || ''; if (a && acts.indexOf(a) < 0) acts.push(a); }
+    }
+    toast("Nothing to press here" + (acts.length ? " (found: " + acts.join(', ') + ')' : ''));
+    return false;
+  }
+  function redFixOld(fromDock) {
     var ta = targetTa(fromDock);
     if (!ta) { toast("Click inside a segment first"); return false; }
     var row = redRowEl(ta);
@@ -507,6 +566,17 @@
   });
   function onKey(e) {
     if (!cfg.on) return;
+    if (!inBar(e) && Array.isArray(cfg.customKeys)) {
+      var cc = tagCombo(e);
+      for (var ci = 0; ci < cfg.customKeys.length; ci++) {
+        var slot = cfg.customKeys[ci];
+        if (slot && slot.key && slot.word && slot.key === cc) {
+          e.preventDefault(); e.stopPropagation();
+          if (!e.repeat) insertTag(String(slot.word), false);
+          return;
+        }
+      }
+    }
     if (cfg.nsKey && tagCombo(e) === cfg.nsKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) redFix(false); return; }
     if (cfg.copyKey && tagCombo(e) === cfg.copyKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) copySegment(); return; }
     if (cfg.pasteKey && tagCombo(e) === cfg.pasteKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) pasteSegment(); return; }
@@ -554,7 +624,7 @@
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKeyUp, true);
   document.addEventListener('pwkeys-config', function (ev) {
-    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; if (typeof c.nsKey === 'string' && c.nsKey) cfg.nsKey = c.nsKey; announceTags(); } } catch (e) {}
+    try { var c = JSON.parse(ev.detail); if (c) { cfg.on = c.on !== false; if (Array.isArray(c.keys)) cfg.keys = c.keys; cfg.stopOthers = c.stopOthers !== false; if (Array.isArray(c.all)) cfg.all = c.all; if (Array.isArray(c.tagKeys) && c.tagKeys.length >= 3) cfg.tagKeys = c.tagKeys; if (typeof c.delKey === 'string' && c.delKey) cfg.delKey = c.delKey; if (typeof c.copyKey === 'string' && c.copyKey) cfg.copyKey = c.copyKey; if (typeof c.pasteKey === 'string' && c.pasteKey) cfg.pasteKey = c.pasteKey; if (typeof c.nsKey === 'string' && c.nsKey) cfg.nsKey = c.nsKey; if (Array.isArray(c.customKeys)) cfg.customKeys = c.customKeys; announceTags(); } } catch (e) {}
   });
   document.addEventListener('pwkeys-del', function () { deleteChar(); });
   // ---- the floating window (dock.js) asks for an action through this event (By svmovo, Dec 18)

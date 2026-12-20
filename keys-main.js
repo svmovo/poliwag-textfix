@@ -420,13 +420,54 @@
     }
     return null;
   }
-  function notSpeech(fromDock) {
+  // ---- the red-row fix: extend end, extend start, trim end, trim start (By svmovo, Dec 20)
+  // One key, whatever that row actually offers. Never Not speech, never dismiss, never trim-to-meet.
+  var RED_ORDER = [
+    { name: 'extend end', sels: ['button[data-action="extend-clip"][data-side="end"]', 'button[data-action="extend-forward"]', 'button[data-action="extend-clip"][data-side="right"]'], re: /extend[^a-z]*(the\s*)?end|extend\s*end|end[^a-z]{0,6}extend/i },
+    { name: 'extend start', sels: ['button[data-action="extend-clip"][data-side="start"]', 'button[data-action="extend-back"]', 'button[data-action="extend-clip"][data-side="left"]'], re: /extend[^a-z]*(the\s*)?start|extend\s*start|start[^a-z]{0,6}extend/i },
+    { name: 'trim end', sels: ['button[data-action="trim-dead-air"][data-side="end"]', 'button[data-action="trim-dead-air"][data-side="right"]'], re: /trim[^a-z]*(the\s*)?end|trim\s*end|end[^a-z]{0,6}trim/i },
+    { name: 'trim start', sels: ['button[data-action="trim-dead-air"][data-side="start"]', 'button[data-action="trim-dead-air"][data-side="left"]'], re: /trim[^a-z]*(the\s*)?start|trim\s*start|start[^a-z]{0,6}trim/i }
+  ];
+  function redRowEl(ta) {
+    var node = ta;
+    for (var i = 0; i < 6 && node; i++) {
+      if (segCount(node) <= 1 && node.querySelector) {
+        var el = node.querySelector('li.pw-flag-error, .pw-flag-error');
+        if (el) return el;
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+  function pickRed(row) {
+    for (var i = 0; i < RED_ORDER.length; i++) {
+      var o = RED_ORDER[i], b = null, k;
+      for (k = 0; k < o.sels.length && !b; k++) b = row.querySelector(o.sels[k]);
+      if (!b) {
+        var bs = row.querySelectorAll('button');
+        for (k = 0; k < bs.length; k++) {
+          var t = (bs[k].textContent || '') + ' ' + (bs[k].getAttribute('aria-label') || '') + ' ' + (bs[k].getAttribute('title') || '');
+          if (o.re.test(t)) { b = bs[k]; break; }
+        }
+      }
+      if (b && !b.disabled) return { b: b, name: o.name };
+    }
+    return null;
+  }
+  function redFix(fromDock) {
     var ta = targetTa(fromDock);
     if (!ta) { toast("Click inside a segment first"); return false; }
-    var b = redRowFor(ta);
-    if (!b) { toast("No red row on this segment"); return false; }
-    try { b.click(); } catch (e) { toast("Couldn't press it"); return false; }
-    toast("Not speech");
+    var row = redRowEl(ta);
+    if (!row) { toast("No red row on this segment"); return false; }
+    var pick = pickRed(row);
+    if (!pick) {
+      var acts = [], bs = row.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) { var a = bs[i].getAttribute('data-action') || ''; if (a && acts.indexOf(a) < 0) acts.push(a); }
+      toast("Nothing to extend or trim here" + (acts.length ? " (found: " + acts.join(', ') + ')' : ''));
+      return false;
+    }
+    try { pick.b.click(); } catch (e) { toast("Couldn't press it"); return false; }
+    toast(pick.name.charAt(0).toUpperCase() + pick.name.slice(1));
     return true;
   }
   // ---- the mic bubble: remember the segment and the caret before the bubble takes focus (By svmovo, Dec 20)
@@ -466,7 +507,7 @@
   });
   function onKey(e) {
     if (!cfg.on) return;
-    if (cfg.nsKey && tagCombo(e) === cfg.nsKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) notSpeech(false); return; }
+    if (cfg.nsKey && tagCombo(e) === cfg.nsKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) redFix(false); return; }
     if (cfg.copyKey && tagCombo(e) === cfg.copyKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) copySegment(); return; }
     if (cfg.pasteKey && tagCombo(e) === cfg.pasteKey && !inBar(e)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) pasteSegment(); return; }
     if (cfg.delKey && tagCombo(e) === cfg.delKey && !inBar(e)) {

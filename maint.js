@@ -528,16 +528,25 @@
     }
     return out;
   }
+  function evWords(text, words) {
+    var tk = tokens(text), out = [];
+    words.forEach(function (w) { if (out.length < 3 && tk.indexOf(w.toLowerCase()) >= 0) out.push(w); });
+    return out;
+  }
   function guessSex(texts) {
     var joined = texts.join(' \n ');
     var f = countHits(joined, FEM) + countPhrases(joined, FEM_PHRASES);
     var m = countHits(joined, MASC) + countPhrases(joined, MASC_PHRASES);
-    if (f > 0 && m === 0) return { sex: 'female', f: f, m: m };
-    if (m > 0 && f === 0) return { sex: 'male', f: f, m: m };
-    return { sex: '', f: f, m: m };
+    var ev = [];
+    if (f) ev = ev.concat(evWords(joined, FEM));
+    if (!ev.length) { for (var i = 0; i < FEM_PHRASES.length; i++) if (joined.indexOf(FEM_PHRASES[i]) >= 0) { ev.push(FEM_PHRASES[i]); break; } }
+    if (!f && m) { ev = evWords(joined, MASC); if (!ev.length) { for (var j = 0; j < MASC_PHRASES.length; j++) if (joined.indexOf(MASC_PHRASES[j]) >= 0) { ev.push(MASC_PHRASES[j]); break; } } }
+    if (f > 0 && m === 0) return { sex: 'female', f: f, m: m, ev: ev };
+    if (m > 0 && f === 0) return { sex: 'male', f: f, m: m, ev: ev };
+    return { sex: '', f: f, m: m, ev: [] };
   }
   async function fillSpeaker(doc) {
-    var out = { accent: 0, sex: 0, extra: 0, needsEye: [], skipped: [], failed: [] };
+    var out = { accent: 0, sex: 0, extra: 0, needsEye: [], skipped: [], failed: [], report: [] };
     var win = root;
     // the page-wide question: is a speaker other than the participants present?
     var noRadio = doc.querySelector('input[name="pw-extra-speaker-present"][value="no"]');
@@ -562,25 +571,38 @@
       el.dispatchEvent(new win.Event('input', { bubbles: true }));
       el.dispatchEvent(new win.Event('change', { bubbles: true }));
       await sleep(60);
-      if (/^egyptian arabic$/i.test(norm(el.value))) out.accent++; else out.failed.push('accent did not stick');
+      if (/^egyptian arabic$/i.test(norm(el.value))) out.accent++; else out.failed.push('accent did not stick for ' + (norm(row.getAttribute('data-key') || '') || ('row ' + (i + 1))));
       // sex, from this speaker's own segments only
       var sexSel = row.querySelector('select[data-field="sex"]');
-      var name = norm(row.getAttribute('data-speaker') || '') || ('speaker ' + (i + 1));
-      if (!sexSel) { out.needsEye.push(name + ': no sex field'); continue; }
+      // the real id lives in data-key on the row (data-speaker is not there), then data-idx, then the name cell
+      var nameSpan = row.querySelector('.pw-speaker-name');
+      var name = norm(row.getAttribute('data-speaker') || '')
+        || norm(row.getAttribute('data-key') || '')
+        || (nameSpan ? norm(nameSpan.textContent) : '')
+        || ('row ' + (i + 1));
+      if (!sexSel) { out.needsEye.push(name + ': no sex field'); out.report.push(name + ': accent set, no sex field on this row'); continue; }
       var cur = norm(sexSel.value);
-      if (cur === 'male' || cur === 'female') continue;
+      if (cur === 'male' || cur === 'female') { out.report.push(name + ': accent set, sex already ' + cur + ' (left alone)'); continue; }
       var dm = /speaker-(\d+)/.exec(name);
+      var di = norm(row.getAttribute('data-idx') || '');
       var cm = /channel-(\d+)/.exec(name);
-      var texts = speakerSegs(doc, dm ? dm[1] : i, cm ? cm[1] : null);
-      if (!texts.length) { out.needsEye.push(name + ': no segments found'); continue; }
+      var texts = speakerSegs(doc, (dm ? dm[1] : (di || i)), cm ? cm[1] : null);
+      if (!texts.length) { out.needsEye.push(name + ': no segments found'); out.report.push(name + ': accent set, sex left alone (no segments found for this speaker)'); continue; }
       var g = guessSex(texts);
-      if (!g.sex) { out.needsEye.push(name + ': mixed or neutral wording (feminine cues ' + g.f + ', masculine cues ' + g.m + ')'); continue; }
+      if (!g.sex) {
+        out.needsEye.push(name + ': mixed or neutral wording (feminine cues ' + g.f + ', masculine cues ' + g.m + ')');
+        out.report.push(name + ': accent set, sex left alone, ' + (g.f && g.m ? 'mixed' : 'neutral') + ' wording (feminine ' + g.f + ', masculine ' + g.m + ')');
+        continue;
+      }
       try { Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(sexSel, g.sex); }
       catch (e3) { sexSel.value = g.sex; }
       sexSel.dispatchEvent(new win.Event('input', { bubbles: true }));
       sexSel.dispatchEvent(new win.Event('change', { bubbles: true }));
       await sleep(60);
-      if (norm(sexSel.value) === g.sex) out.sex++; else out.failed.push('sex did not stick for ' + name);
+      if (norm(sexSel.value) === g.sex) {
+        out.sex++;
+        out.report.push(name + ': accent set, sex ' + g.sex + ' (' + (g.ev && g.ev.length ? g.ev.join('، ') : (g.f ? 'feminine cues ' + g.f : 'masculine cues ' + g.m)) + ')');
+      } else out.failed.push('sex did not stick for ' + name);
     }
     return out;
   }

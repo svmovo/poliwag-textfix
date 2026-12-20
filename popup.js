@@ -240,7 +240,7 @@ if (csBtn) csBtn.onclick = async function () {
     extraRow('del', "Delete a character", DELDEF, function () { return del; }, function (c) { del = c; chrome.storage.local.set({ delKey: c }); });
     extraRow('copy', "Copy", COPYDEF, function () { return copyK; }, function (c) { copyK = c; chrome.storage.local.set({ copyKey: c }); });
     extraRow('paste', "Paste", PASTEDEF, function () { return pasteK; }, function (c) { pasteK = c; chrome.storage.local.set({ pasteKey: c }); });
-    extraRow('ns', "Not speech", NSDEF, function () { return nsK; }, function (c) { nsK = c; chrome.storage.local.set({ nsKey: c }); });
+    extraRow('ns', "Fix the red row", NSDEF, function () { return nsK; }, function (c) { nsK = c; chrome.storage.local.set({ nsKey: c }); });
   }
   draw();
 })();
@@ -458,31 +458,44 @@ if (csBtn) csBtn.onclick = async function () {
 
 
 function pwtWhy(r) {
+  var what = (r && r.what) || 'maint.js';
   if (r && r.missing) {
-    if (r.why === 'inject') return "The extension could not reach this page. Press Activate at the top, then try again." + (r.error ? " (" + r.error + ")" : "");
-    return "The cleanup code would not load on this page. Press Activate at the top, then try again.";
+    if (r.why === 'inject') return "Could not inject " + what + " into this tab" + (r.error ? ": " + r.error : '') + ". Press Activate at the top, then try again.";
+    return what + " was injected but still not callable on this page. Press Activate at the top, then try again.";
   }
-  return "The page did not answer. Press Activate at the top, then try again.";
+  return "The page did not answer after injecting " + what + ". Press Activate at the top, then try again.";
 }
 
 // is the cleanup code present and callable in this frame? if it is missing, put it there ourselves
 // instead of telling him to reload a page that is already fresh (By svmovo, Dec 20)
-async function pwtEnsureMaint(tabId) {
-  function probe() {
-    try { return !!(window.PWT_MAINT && typeof window.PWT_MAINT.run === 'function' && typeof window.PWT_MAINT.fillAccent === 'function'); }
-    catch (e) { return false; }
+async function pwtEnsure(tabId, kind) {
+  var files, probe, what;
+  if (kind === 'maint') {
+    what = 'maint.js';
+    files = ['maint.js'];
+    probe = function () {
+      try { return !!(window.PWT_MAINT && typeof window.PWT_MAINT.run === 'function' && typeof window.PWT_MAINT.fillAccent === 'function'); }
+      catch (e) { return false; }
+    };
+  } else {
+    what = 'fix.js';
+    files = ['fix.js', 'bridge.js'];
+    probe = function () {
+      try { return !!(typeof window.fixText === 'function' && typeof window.pwtReplaceWord === 'function'); }
+      catch (e) { return false; }
+    };
   }
   var res;
   try {
     res = await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: probe });
   } catch (e) {
-    return { ok: false, why: 'inject', error: String((e && e.message) || e) };
+    return { ok: false, why: 'inject', error: String((e && e.message) || e), what: what };
   }
   if ((res || []).some(function (x) { return x && x.result === true; })) return { ok: true };
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, files: ['maint.js'] });
+    await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, files: files });
   } catch (e) {
-    return { ok: false, why: 'inject', error: String((e && e.message) || e) };
+    return { ok: false, why: 'inject', error: String((e && e.message) || e), what: what };
   }
   try {
     res = await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: probe });
@@ -490,13 +503,13 @@ async function pwtEnsureMaint(tabId) {
     return { ok: false, why: 'inject', error: String((e && e.message) || e) };
   }
   if ((res || []).some(function (x) { return x && x.result === true; })) return { ok: true, healed: true };
-  return { ok: false, why: 'missing' };
+  return { ok: false, why: 'missing', what: what };
 }
 
 // run a maintenance job in every frame (the editor lives in an about:srcdoc iframe) and sum the results
 async function pwtRunAllFrames(tabId, kind) {
-  var have = await pwtEnsureMaint(tabId);
-  if (!have.ok) return { missing: true, why: have.why, error: have.error || '', frames: 0 };
+  var have = await pwtEnsure(tabId, 'maint');
+  if (!have.ok) return { missing: true, why: have.why, error: have.error || '', what: have.what || 'maint.js', frames: 0 };
   await chrome.scripting.executeScript({
     target: { tabId: tabId, allFrames: true },
     func: function (k) {
@@ -610,6 +623,7 @@ async function pwtRunAllFrames(tabId, kind) {
       if (r.sex) bits.push("sex " + r.sex);
       if (r.extra) bits.push("extra speaker = No");
       var line = bits.length ? ("Filled: " + bits.join(", ")) : "Nothing was filled";
+      if (r.report && r.report.length) line += "\n" + r.report.join("\n");
       if (r.needsEye && r.needsEye.length) line += "\nNeeds your eye: " + r.needsEye.join(" | ");
       var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || "";
       if (why) line += "\n" + why;
@@ -699,6 +713,8 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0];
       if (!tab) throw new Error("No tab");
+      var have = await pwtEnsure(tab.id, 'fix');
+      if (!have.ok) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; return; }
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: numFn, args: [w] });
       var rows = [];
       (res || []).forEach(function (r) { if (r && r.result) r.result.forEach(function (x) { rows.push(x); }); });
@@ -822,6 +838,8 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       tabId = tab.id;
+      var have = await pwtEnsure(tab.id, 'fix');
+      if (!have.ok) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; return; }
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to, inside] });
       last = []; var total = 0, hits = 0, notLoaded = false;
       (res || []).forEach(function (r) {
@@ -834,7 +852,7 @@ async function pwtRunAllFrames(tabId, kind) {
           items.forEach(function (x) { hits += x.n || 0; });
         }
       });
-      if (notLoaded) { msg.textContent = "The fixer is not loaded on this page — press Activate first"; msg.className = 'note err'; return; }
+      if (notLoaded) { msg.textContent = "fix.js answered but pwtReplaceWord is missing in every frame. Press Activate at the top, then try again."; msg.className = 'note err'; return; }
       undoB.disabled = !last.length;
       if (perm && perm.checked && total) {
         var st = await chrome.storage.local.get({ pwtRules: [] });
@@ -906,6 +924,8 @@ async function pwtRunAllFrames(tabId, kind) {
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
+      var have = await pwtEnsure(tab.id, 'fix');
+      if (!have.ok) { if (msg) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
       var total = 0, missing = false, skipped = [], frames = [];
@@ -917,7 +937,7 @@ async function pwtRunAllFrames(tabId, kind) {
         (o.skipped || []).forEach(function (x) { if (skipped.indexOf(x) < 0) skipped.push(x); });
       });
       if (msg) {
-        var line = missing ? "The fixer is not loaded on this page"
+        var line = missing ? "fix.js answered but fixText is missing in every frame"
           : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
         if (!missing && skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
         msg.textContent = line;

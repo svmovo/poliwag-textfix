@@ -42,7 +42,7 @@
     '.win{pointer-events:auto;position:fixed;display:inline-flex;flex-direction:column;width:auto;max-width:92vw;padding:11px 7px 7px;border-radius:12px;background:#111c2b;border:1px solid rgba(150,190,235,.22);box-shadow:none;color:#e6ecf5;font:13px/1.25 "Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;direction:rtl;overflow:visible}' +
     '.win[hidden]{display:none!important}' +
     '.body{display:flex;flex-direction:column;gap:6px;overflow:visible}' +
-    '.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}' +
+    '.grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(2,auto);grid-auto-columns:minmax(0,1fr);gap:5px}' +
     '.pad{height:30px;min-width:34px;padding:0 6px;border-radius:8px;border:1px solid rgba(150,190,235,.18);background:rgba(255,255,255,.06);color:#e6ecf5;font:600 15px "Segoe UI",Tahoma,sans-serif;cursor:pointer;transition:filter .12s,transform .1s}' +
     '.pad:hover{filter:brightness(1.18)}.pad:active{transform:scale(.95)}' +
     '.grip{position:absolute;top:2px;right:2px;width:12px;height:12px;cursor:move;opacity:.55;border-radius:4px;background:radial-gradient(circle, rgba(255,255,255,.55) 1px, transparent 1.6px) 0 0/5px 5px;touch-action:none}' +

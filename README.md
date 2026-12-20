@@ -173,3 +173,13 @@ The mic bubble carries a small AR / EN chip. Press it to switch the recognizer b
 ## v1.19.21
 
 Review last replace is gone, the card and its code: he does not want it. The whole-run Undo stays in the Replace card, and it still skips any segment you edited since the run and tells you how many it skipped. By svmovo
+
+## v1.19.22
+
+The letters card lays out wide: two buttons per column, filling across, so six letters read as three columns of two and the card is wider than it is tall. Still content-sized, still no scrolling, the grip at the top right is still the only place to drag it from.
+
+Replace, Fix All and Search now share the maintenance path's self-heal: they check that their code is present and callable in the frame, inject it themselves if it is not, and only then run. The «press Activate» message now appears only when injection genuinely fails, and it names the file and the error it hit.
+
+Alt+E is no longer Not speech. It is the red-row fix: on the focused segment's red row it presses extend end, extend start, trim end or trim start, whichever that row offers, with the cleanup's precedence when several apply, and it says which action it found when the row offers none of them. It never presses Not speech.
+
+Speaker metadata now attempts every speaker row, reads the real id from data-key (then data-idx, then the name cell) instead of guessing from a missing attribute, and reports one line per speaker with the evidence, for example «channel-0.speaker-1: accent set, sex female (رايحة، يا أستاذة)» or «channel-1.speaker-1: accent set, sex left alone, neutral wording (feminine 1, masculine 0)». Nothing is skipped silently, including a value that was already set, and it never guesses when the wording is neutral. By svmovo

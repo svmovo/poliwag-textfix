@@ -163,3 +163,9 @@ By svmovo
 ## v1.19.19
 
 My edits carries a Show button on the collapsed card instead of a small chevron: press Show and every saved rule appears with its edit and delete controls, press Hide and it folds away again. Still collapsed by default, still with the count next to the name. By svmovo
+
+## v1.19.20
+
+Clean Up and Speaker metadata stop telling you to reload a page that is already fresh. Before running, the extension checks that the cleanup code is present and callable in the frame; if it is missing it puts it there itself and runs, and if it truly cannot reach the page it says so and points at Activate. A slow run is no longer cut off after twelve seconds either: it waits for the real answer and tells you if part of it is still going. By svmovo
+
+The mic bubble carries a small AR / EN chip. Press it to switch the recognizer between ar-EG and en-US, remembered for next time and starting in Arabic. Switching in the middle of a dictation keeps what it already heard and carries on in the new language, so one dictation can hold both. Chrome's recognizer takes one language per session and the Web Speech API has no language detection, so the switch is explicit. By svmovo

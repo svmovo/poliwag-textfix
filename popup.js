@@ -281,7 +281,7 @@ if (csBtn) csBtn.onclick = async function () {
       var tab = tabs[0];
       if (!tab) { say("Open the Poliwag page first", 'err'); return; }
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
-      if (!r) { say("The page is not responding — reload it and use \"Copy only\" instead", 'err'); return; }
+      if (!r) { say("The page is not answering. Press Activate at the top, then try again, or use \"Copy only\" instead.", 'err'); return; }
       if (r.failed) {
         var done = r.ok.length;
         say("Added " + done + " of " + list.length + ". Stopped at \"" + r.failed.name + '»: ' + r.failed.reason, 'err');
@@ -457,8 +457,46 @@ if (csBtn) csBtn.onclick = async function () {
 })();
 
 
+function pwtWhy(r) {
+  if (r && r.missing) {
+    if (r.why === 'inject') return "The extension could not reach this page. Press Activate at the top, then try again." + (r.error ? " (" + r.error + ")" : "");
+    return "The cleanup code would not load on this page. Press Activate at the top, then try again.";
+  }
+  return "The page did not answer. Press Activate at the top, then try again.";
+}
+
+// is the cleanup code present and callable in this frame? if it is missing, put it there ourselves
+// instead of telling him to reload a page that is already fresh (By svmovo, Dec 20)
+async function pwtEnsureMaint(tabId) {
+  function probe() {
+    try { return !!(window.PWT_MAINT && typeof window.PWT_MAINT.run === 'function' && typeof window.PWT_MAINT.fillAccent === 'function'); }
+    catch (e) { return false; }
+  }
+  var res;
+  try {
+    res = await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: probe });
+  } catch (e) {
+    return { ok: false, why: 'inject', error: String((e && e.message) || e) };
+  }
+  if ((res || []).some(function (x) { return x && x.result === true; })) return { ok: true };
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, files: ['maint.js'] });
+  } catch (e) {
+    return { ok: false, why: 'inject', error: String((e && e.message) || e) };
+  }
+  try {
+    res = await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: probe });
+  } catch (e) {
+    return { ok: false, why: 'inject', error: String((e && e.message) || e) };
+  }
+  if ((res || []).some(function (x) { return x && x.result === true; })) return { ok: true, healed: true };
+  return { ok: false, why: 'missing' };
+}
+
 // run a maintenance job in every frame (the editor lives in an about:srcdoc iframe) and sum the results
 async function pwtRunAllFrames(tabId, kind) {
+  var have = await pwtEnsureMaint(tabId);
+  if (!have.ok) return { missing: true, why: have.why, error: have.error || '', frames: 0 };
   await chrome.scripting.executeScript({
     target: { tabId: tabId, allFrames: true },
     func: function (k) {
@@ -470,19 +508,22 @@ async function pwtRunAllFrames(tabId, kind) {
     },
     args: [kind]
   });
-  var states = [], tries = 0;
-  while (tries++ < 40) {
+  var states = [], tries = 0, allDone = false;
+  while (tries++ < 300) {
     await new Promise(function (r) { setTimeout(r, 300); });
-    var res = await chrome.scripting.executeScript({
-      target: { tabId: tabId, allFrames: true },
-      func: function () { return window.__pwtState || null; }
-    });
+    var res;
+    try {
+      res = await chrome.scripting.executeScript({
+        target: { tabId: tabId, allFrames: true },
+        func: function () { return window.__pwtState || null; }
+      });
+    } catch (e) { break; }
     states = (res || []).map(function (x) { return x && x.result; }).filter(function (v) { return v && typeof v === 'object'; });
     if (!states.length) continue;
-    var allDone = states.every(function (v) { return v.done; });
+    allDone = states.every(function (v) { return v.done; });
     if (allDone) break;
   }
-  var out = { merged: 0, extended: 0, trimmed: 0, filled: 0, accent: 0, sex: 0, extra: 0, skipped: [], failed: [], needsEye: [], report: [], deadair: 0, noaction: 0, frames: states.length };
+  var out = { merged: 0, extended: 0, trimmed: 0, filled: 0, accent: 0, sex: 0, extra: 0, skipped: [], failed: [], needsEye: [], report: [], deadair: 0, noaction: 0, frames: states.length, stillRunning: states.filter(function (v) { return !v.done; }).length, healed: !!have.healed };
   states.forEach(function (st) {
     var r = st.r || {};
     if (r.error) out.failed.push(r.error);
@@ -514,7 +555,7 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
       if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
       var r = await pwtRunAllFrames(tab.id, 'clean');
-      if (!r || !r.frames) { m.textContent = "No frame answered — reload the page"; m.className = 'note err'; return; }
+      if (!r || !r.frames) { m.textContent = pwtWhy(r); m.className = 'note err'; return; }
       if (!r.extended && !r.merged && !(r.skipped && r.skipped.length)) { m.textContent = "Nothing to extend or merge"; m.className = 'note'; return; }
       var parts = [];
       if (r.extended) parts.push("extended " + r.extended);
@@ -524,6 +565,7 @@ async function pwtRunAllFrames(tabId, kind) {
       if (r.report && r.report.length) line += "\n" + r.report.join("\n");
       if (r.skipped && r.skipped.length) line += "\nLeft alone: " + r.skipped.slice(0, 8).join(" | ") + (r.skipped.length > 8 ? " (+" + (r.skipped.length - 8) + ")" : "");
       if (r.failed && r.failed.length) line += "\nFailed: " + r.failed.slice(0, 5).join(" | ");
+      if (r.stillRunning) line += "\nStill working on " + r.stillRunning + (r.stillRunning === 1 ? " frame" : " frames") + " — press again in a moment for the rest";
       m.textContent = line;
       m.className = 'note ok';
       var u = document.getElementById('cleanundo');
@@ -562,7 +604,7 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true }), tab = tabs[0];
       if (!tab) { m.textContent = "Open the Poliwag page first"; m.className = 'note err'; return; }
       var r = await pwtRunAllFrames(tab.id, 'accent');
-      if (!r || !r.frames) { m.textContent = "No frame answered — reload"; m.className = 'note err'; return; }
+      if (!r || !r.frames) { m.textContent = pwtWhy(r); m.className = 'note err'; return; }
       var bits = [];
       if (r.accent) bits.push("accent " + r.accent);
       if (r.sex) bits.push("sex " + r.sex);

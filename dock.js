@@ -13,12 +13,14 @@
   function store(o) { try { chrome.storage.local.set(o); } catch (e) {} }
   function load() {
     try {
-      chrome.storage.local.get({ pwtPad: DEF_PAD, pwtDockPos: null, pwtDockSize: null, pwtDockOpen: false, pwtMicOpen: false, pwtMicPos: null }, function (v) {
+      chrome.storage.local.get({ pwtPad: DEF_PAD, pwtDockPos: null, pwtDockSize: null, pwtDockOpen: false, pwtMicOpen: false, pwtMicPos: null, pwtMicLang: 'ar-EG' }, function (v) {
         if (Array.isArray(v.pwtPad) && v.pwtPad.length) S.pad = v.pwtPad.filter(function (x) { return String(x || '').length; });
         S.pos = v.pwtDockPos || null;
         S.size = v.pwtDockSize || null;
         S.open = !!v.pwtDockOpen;
         if (v.pwtMicPos) MS.pos = v.pwtMicPos;
+        if (v.pwtMicLang === 'en-US' || v.pwtMicLang === 'ar-EG') MS.lang = v.pwtMicLang;
+        paintLang();
         micShow(!!v.pwtMicOpen);
         draw();
       });
@@ -57,6 +59,9 @@
     '@keyframes pwtpulse{0%{transform:scale(.92);opacity:.85}100%{transform:scale(1.18);opacity:0}}' +
     '.mtip{pointer-events:none;position:fixed;max-width:180px;padding:6px 9px;border-radius:10px;background:#0d1522;border:1px solid rgba(150,190,235,.28);color:#e6ecf5;font:11.5px/1.35 "Segoe UI",Tahoma,"Noto Naskh Arabic",Arial,sans-serif;direction:rtl;text-align:right;z-index:1}' +
     '.mtip[hidden]{display:none!important}' +
+    '.mlang{pointer-events:auto;position:fixed;min-width:32px;height:21px;padding:0 6px;border-radius:11px;background:#0d1522;border:1px solid rgba(150,190,235,.38);color:#9ec8e0;font:600 10.5px Consolas,monospace;letter-spacing:.6px;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none}' +
+    '.mlang[hidden]{display:none!important}' +
+    '.mlang:hover{filter:brightness(1.2)}' +
     '</style>' +
     '<div class="win" id="win" hidden>' +
       '<div class="grip" id="grip" title="Drag"></div>' +
@@ -70,6 +75,7 @@
       '</svg>' +
       '<span class="cloud" title="Uses Chrome\'s speech service">&#9729;</span>' +
     '</div>' +
+    '<div class="mlang" id="mlang" hidden title="Dictation language">AR</div>' +
     '<div class="mtip" id="mtip" hidden></div>';
   DOC.documentElement.appendChild(host);
   var $ = function (id) { return sh.getElementById(id); };
@@ -156,8 +162,14 @@
   });
 
   // ---- the mic bubble: his own voice, dictated at the caret of the segment he was in (By svmovo, Dec 20)
-  var micEl = $('mic'), mtip = $('mtip');
-  var MS = { open: false, pos: null, on: false, rec: null, final: '', live: '', pending: false };
+  var micEl = $('mic'), mtip = $('mtip'), langEl = $('mlang');
+  var MS = { open: false, pos: null, on: false, rec: null, final: '', live: '', buffer: '', pending: false, switching: false, lang: 'ar-EG' };
+  function langLabel() { return /^ar/i.test(MS.lang) ? 'AR' : 'EN'; }
+  function paintLang() {
+    if (!langEl) return;
+    langEl.textContent = langLabel();
+    langEl.title = /^ar/i.test(MS.lang) ? 'Arabic (ar-EG) · press for English' : 'English (en-US) · press for Arabic';
+  }
   var sayT = null;
   function micSay(t) {
     if (!mtip) return;
@@ -171,20 +183,25 @@
     var x = Math.max(4, Math.min(p.x, window.innerWidth - 54));
     var y = Math.max(4, Math.min(p.y, window.innerHeight - 54));
     micEl.style.left = x + 'px'; micEl.style.top = y + 'px';
+    if (langEl) {
+      langEl.style.left = x + 'px';
+      langEl.style.top = Math.max(2, y - 26) + 'px';
+    }
     mtip.style.left = Math.max(4, Math.min(x - 120, window.innerWidth - 196)) + 'px';
     mtip.style.top = (y + 52) + 'px';
   }
   function micShow(v) {
     MS.open = !!v;
     micEl.hidden = !MS.open;
-    if (MS.open) applyMicPos(); else { mtip.hidden = true; if (MS.on) stopMic(); }
+    if (langEl) langEl.hidden = !MS.open;
+    if (MS.open) { paintLang(); applyMicPos(); } else { mtip.hidden = true; if (MS.on) stopMic(); }
   }
   function recCtor() { return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
   function makeRec() {
     var C = recCtor();
     if (!C) return null;
     var r = new C();
-    r.lang = 'ar-EG';
+    r.lang = MS.lang;
     r.continuous = true;
     r.interimResults = true;
     r.maxAlternatives = 1;
@@ -210,13 +227,23 @@
       micEl.classList.remove('on');
       if (!MS.pending && MS.on) MS.pending = true;
       MS.on = false;
+      if (MS.switching) {
+        // he changed the language mid-dictation: keep what was already heard and start again in the new one
+        MS.switching = false;
+        MS.buffer += String(MS.final || '') + String(MS.live || '');
+        MS.final = ''; MS.live = '';
+        MS.rec = null;
+        MS.pending = false;
+        startMic();
+        return;
+      }
       if (MS.pending) { MS.pending = false; commitMic(); }
     };
     return r;
   }
   function commitMic() {
-    var txt = String(MS.final || '') + String(MS.live || '');
-    MS.final = ''; MS.live = '';
+    var txt = String(MS.buffer || '') + String(MS.final || '') + String(MS.live || '');
+    MS.buffer = ''; MS.final = ''; MS.live = '';
     if (!txt.trim()) { micSay('Nothing heard'); return; }
     try { document.dispatchEvent(new CustomEvent('pwt-mic-commit', { detail: JSON.stringify({ text: txt }) })); } catch (e) {}
     micSay('Done');
@@ -224,7 +251,7 @@
   function startMic() {
     var r = MS.rec || makeRec();
     if (!r) { micSay('This browser has no speech recognition'); return; }
-    MS.rec = r; MS.final = ''; MS.live = ''; MS.pending = false;
+    MS.rec = r; MS.final = ''; MS.live = ''; MS.pending = false; MS.buffer = '';
     try {
       r.start();
       MS.on = true;
@@ -240,6 +267,23 @@
     micEl.title = 'Dictate into this segment';
     MS.pending = true;
     try { MS.rec.stop(); } catch (e) { MS.pending = false; commitMic(); }
+  }
+  function switchLang() {
+    MS.lang = /^ar/i.test(MS.lang) ? 'en-US' : 'ar-EG';
+    store({ pwtMicLang: MS.lang });
+    paintLang();
+    if (MS.on && MS.rec) {
+      MS.switching = true;
+      micSay(/^ar/i.test(MS.lang) ? 'Arabic now' : 'English now');
+      try { MS.rec.stop(); } catch (e) { MS.switching = false; MS.rec = null; startMic(); }
+    } else {
+      MS.rec = null;
+      micSay(/^ar/i.test(MS.lang) ? 'Arabic' : 'English');
+    }
+  }
+  if (langEl) {
+    langEl.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    langEl.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); switchLang(); });
   }
   var mdrag = null;
   micEl.addEventListener('pointerdown', function (e) {

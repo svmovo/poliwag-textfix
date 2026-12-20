@@ -793,9 +793,6 @@ async function pwtRunAllFrames(tabId, kind) {
     }
     return changed;
   }
-  function saveRun(run) {
-    try { chrome.storage.session.set({ pwtLastRun: run }); } catch (e) { try { chrome.storage.local.set({ pwtLastRun: run }); } catch (x) {} }
-  }
   function undoFn(changed) {
     var all = segs(), n = 0, skipped = 0;
     (changed || []).forEach(function (c) {
@@ -839,7 +836,6 @@ async function pwtRunAllFrames(tabId, kind) {
       });
       if (notLoaded) { msg.textContent = "The fixer is not loaded on this page — press Activate first"; msg.className = 'note err'; return; }
       undoB.disabled = !last.length;
-      if (total) saveRun({ ts: Date.now(), kind: 'replace', from: from, to: to, inside: inside, frames: last });
       if (perm && perm.checked && total) {
         var st = await chrome.storage.local.get({ pwtRules: [] });
         var list = Array.isArray(st.pwtRules) ? st.pwtRules.slice() : [];
@@ -920,9 +916,6 @@ async function pwtRunAllFrames(tabId, kind) {
         if (o.changed && o.changed.length) { frames.push({ frameId: r.frameId, changed: o.changed }); total += o.changed.length; }
         (o.skipped || []).forEach(function (x) { if (skipped.indexOf(x) < 0) skipped.push(x); });
       });
-      if (frames.length) {
-        try { chrome.storage.session.set({ pwtLastRun: { ts: Date.now(), kind: 'fixall', frames: frames } }); } catch (e) { try { chrome.storage.local.set({ pwtLastRun: { ts: Date.now(), kind: 'fixall', frames: frames } }); } catch (x) {} }
-      }
       if (msg) {
         var line = missing ? "The fixer is not loaded on this page"
           : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
@@ -1192,136 +1185,6 @@ async function pwtRunAllFrames(tabId, kind) {
   }
   chrome.storage.onChanged.addListener(function (ch) { if (ch.pwtRules && open) draw(Array.isArray(ch.pwtRules.newValue) ? ch.pwtRules.newValue : []); });
   chrome.storage.local.get({ pwtRules: [] }, function (r) { if (cnt) cnt.textContent = String((r.pwtRules || []).length); });
-})();
-
-// ---- Review last replace: what the last run changed, segment by segment (By svmovo, Dec 20)
-(function () {
-  var list = document.getElementById('revlist'), msgEl = document.getElementById('revmsg'), all = document.getElementById('revundo');
-  if (!list) return;
-  var run = null, tabId = null;
-  function jumpFn(arg) {
-    var all2 = (function () {
-      var out = [], l = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
-      for (var i = 0; i < l.length; i++) out.push(l[i]);
-      if (!out.length) { var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea'); for (var j = 0; j < rows.length; j++) out.push(rows[j]); }
-      return out;
-    })(), ta = all2[arg.i];
-    if (!ta) return 'gone';
-    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
-    try { ta.focus(); } catch (e) {}
-    var old = ta.style.outline;
-    ta.style.outline = '2px solid #46aaf0';
-    setTimeout(function () { ta.style.outline = old; }, 1400);
-    return 'ok';
-  }
-  function backFn(arg) {
-    var all2 = (function () {
-      var out = [], l = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
-      for (var i = 0; i < l.length; i++) out.push(l[i]);
-      if (!out.length) { var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea'); for (var j = 0; j < rows.length; j++) out.push(rows[j]); }
-      return out;
-    })(), ta = all2[arg.i];
-    if (!ta) return 'gone';
-    if ((ta.value || '') !== arg.after) return 'edited';
-    var w = ta.ownerDocument.defaultView || window;
-    Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, arg.before);
-    ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-    ta.dispatchEvent(new w.Event('change', { bubbles: true }));
-    return 'ok';
-  }
-  function snippet(before, after) {
-    var b = String(before || ''), a = String(after || ''), m = Math.min(b.length, a.length), p = 0, s = 0;
-    while (p < m && b.charAt(p) === a.charAt(p)) p++;
-    while (s < (m - p) && b.charAt(b.length - 1 - s) === a.charAt(a.length - 1 - s)) s++;
-    return {
-      pre: b.slice(Math.max(0, p - 22), p),
-      oldT: b.slice(p, b.length - s),
-      newT: a.slice(p, a.length - s),
-      post: b.slice(b.length - s, b.length - s + 22)
-    };
-  }
-  function draw() {
-    list.innerHTML = '';
-    if (!run || !run.frames || !run.frames.length) {
-      var e = document.createElement('div'); e.className = 'rnote';
-      e.textContent = 'Nothing to review yet. Press Replace or Fix All and the changes show up here.';
-      list.appendChild(e);
-      if (all) all.disabled = true;
-      return;
-    }
-    if (all) all.disabled = false;
-    run.frames.forEach(function (fr) {
-      (fr.changed || []).forEach(function (it) {
-        var box = document.createElement('div'); box.className = 'rev';
-        var head = document.createElement('div'); head.className = 'seg';
-        head.textContent = 'Segment ' + (it.i + 1) + (it.n ? ' · ' + it.n + (it.n === 1 ? ' place' : ' places') : '');
-        box.appendChild(head);
-        var sn = snippet(it.before, it.after);
-        var l1 = document.createElement('div'); l1.className = 'chg old';
-        var s1 = document.createElement('span'); s1.textContent = sn.pre + ' ';
-        var o1 = document.createElement('b'); o1.textContent = sn.oldT;
-        var t1 = document.createElement('span'); t1.textContent = ' ' + sn.post;
-        l1.append(s1, o1, t1); box.appendChild(l1);
-        var l2 = document.createElement('div'); l2.className = 'chg';
-        var s2 = document.createElement('span'); s2.textContent = sn.pre + ' ';
-        var o2 = document.createElement('b'); o2.textContent = sn.newT;
-        var t2 = document.createElement('span'); t2.textContent = ' ' + sn.post;
-        l2.append(s2, o2, t2); box.appendChild(l2);
-        var tr = document.createElement('div'); tr.className = 'trow';
-        var jb = document.createElement('button'); jb.className = 'btn'; jb.textContent = 'Go to it';
-        jb.onclick = async function () {
-          if (tabId == null) return;
-          try { await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: jumpFn, args: [{ i: it.i }] }); }
-          catch (e) { if (msgEl) msgEl.textContent = "Couldn't reach that segment"; }
-        };
-        var rb = document.createElement('button'); rb.className = 'btn'; rb.textContent = 'Put this one back';
-        rb.onclick = async function () {
-          if (tabId == null) return;
-          try {
-            var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: backFn, args: [{ i: it.i, before: it.before, after: it.after }] });
-            var out = r && r[0] && r[0].result;
-            if (msgEl) msgEl.textContent = out === 'ok' ? 'Put back one segment' : (out === 'edited' ? 'That segment changed since the run, so it was left alone' : 'That segment is not on the page any more');
-            it.done = out === 'ok';
-            rb.disabled = true;
-          } catch (e) { if (msgEl) msgEl.textContent = "Couldn't: " + String(e && e.message || e); }
-        };
-        tr.append(jb, rb); box.appendChild(tr);
-        list.appendChild(box);
-      });
-    });
-  }
-  function read() {
-    try {
-      chrome.storage.session.get({ pwtLastRun: null }, function (r) {
-        run = r && r.pwtLastRun || null;
-        chrome.tabs.query({ active: true, currentWindow: true }, function (t) { tabId = t && t[0] && t[0].id; draw(); });
-      });
-    } catch (e) {
-      chrome.storage.local.get({ pwtLastRun: null }, function (r) { run = r && r.pwtLastRun || null; draw(); });
-    }
-  }
-  if (all) all.onclick = async function () {
-    if (!run || tabId == null) return;
-    var n = 0, skipped = 0;
-    for (var k = 0; k < run.frames.length; k++) {
-      var fr = run.frames[k], keep = [];
-      for (var j = 0; j < (fr.changed || []).length; j++) {
-        var it = fr.changed[j];
-        try {
-          var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [fr.frameId] }, func: backFn, args: [{ i: it.i, before: it.before, after: it.after }] });
-          var out = r && r[0] && r[0].result;
-          if (out === 'ok') n++; else { skipped++; keep.push(it); }
-        } catch (e) { skipped++; keep.push(it); }
-      }
-      fr.changed = keep;
-    }
-    run.frames = run.frames.filter(function (f) { return (f.changed || []).length; });
-    try { chrome.storage.session.set({ pwtLastRun: run }); } catch (e) {}
-    if (msgEl) msgEl.textContent = 'Put back ' + n + ' segments' + (skipped ? ' · skipped ' + skipped + ' you edited since the run' : '');
-    draw();
-  };
-  chrome.storage.onChanged.addListener(function (ch) { if (ch.pwtLastRun) { run = ch.pwtLastRun.newValue; draw(); } });
-  read();
 })();
 
 // ---- the mic bubble on the page: shown and hidden from here (By svmovo, Dec 20)

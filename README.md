@@ -169,3 +169,7 @@ My edits carries a Show button on the collapsed card instead of a small chevron:
 Clean Up and Speaker metadata stop telling you to reload a page that is already fresh. Before running, the extension checks that the cleanup code is present and callable in the frame; if it is missing it puts it there itself and runs, and if it truly cannot reach the page it says so and points at Activate. A slow run is no longer cut off after twelve seconds either: it waits for the real answer and tells you if part of it is still going. By svmovo
 
 The mic bubble carries a small AR / EN chip. Press it to switch the recognizer between ar-EG and en-US, remembered for next time and starting in Arabic. Switching in the middle of a dictation keeps what it already heard and carries on in the new language, so one dictation can hold both. Chrome's recognizer takes one language per session and the Web Speech API has no language detection, so the switch is explicit. By svmovo
+
+## v1.19.21
+
+Review last replace is gone, the card and its code: he does not want it. The whole-run Undo stays in the Replace card, and it still skips any segment you edited since the run and tells you how many it skipped. By svmovo

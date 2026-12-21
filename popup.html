@@ -99,10 +99,8 @@ button{font-family:inherit}
 <div class="card">
 <div class="card-title">Replace in the unit</div>
 <div class="trow"><input id="repold" class="tin" type="text" style="flex:1;width:auto" placeholder="Old word"><input id="repnew" class="tin" type="text" style="flex:1;width:auto" placeholder="New word"></div>
-<label class="check" style="margin-top:8px"><input type="checkbox" id="repperm"> Save it as a permanent rule</label>
-<label class="check"><input type="checkbox" id="repinside"> Replace inside words too</label>
-<div class="trow"><button class="btn" id="repgo">Replace</button><button class="btn" id="repundo" disabled>Undo</button></div>
-<div id="repmsg" class="note">Replaces the whole word in every segment of the unit and tells you how many segments changed. «دوة» matches «دوة» and «الدوة», never «عمودية». «Replace inside words too» brings back the old substring behaviour.</div>
+<div class="trow" style="margin-top:8px"><button class="btn" id="repgo">Replace</button><button class="btn" id="repundo" disabled>Undo</button></div>
+<div id="repmsg" class="note">Replaces the standalone word in every segment of the unit and tells you how many segments changed. «دوة» matches «دوة» and «والدوة», never «عمودية». Every pair you replace is saved in My edits, and Fix All applies it to the next unit.</div>
 </div>
 
 <div class="card">
@@ -195,5 +193,6 @@ button{font-family:inherit}
 
 <div class="foot">By svmovo</div>
 </div>
+<script src="fix.js"></script>
 <script src="popup.js"></script>
 </body></html>

@@ -66,7 +66,9 @@ chk(!/repperm|repinside/.test(pop),'popup.js still reads the Replace checkboxes'
 chk(/repl\(s\.v, from, to, false\)/.test(pop),'Replace is not whole-word only');
 chk(!/pwtEnsure\(tab\.id, 'fix'\)/.test(pop),'a fix path still waits for a page function');
 chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in the write path');
+chk(/clickOn\(el, false\)/.test(pop) && /dblclick/.test(pop),'the write path does not click the segment into edit mode');
+chk(/pwtShape\(/.test(pop) && /nearest: /.test(pop),'the panel line does not print the shape it writes into');
 chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
-chk(man.version==='1.19.25','manifest version is '+man.version);
+chk(man.version==='1.19.26','manifest version is '+man.version);
 chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true),'fix.js is not injected into blank frames');
 console.log(sbad?'static failures '+sbad:'static all pass');

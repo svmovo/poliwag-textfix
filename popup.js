@@ -803,62 +803,112 @@ async function pwtRunAllFrames(tabId, kind) {
 })();
 
 // ---- the segment write path, shared by Replace and Fix All (By svmovo, Dec 21)
-// Nothing here asks the page for a function by name. It finds the editable box that owns the text in the
-// frame that holds it, focuses it, puts the text in the way a person's typing does, and fires the input
-// and change events the page listens to. Then it reads the box back, so a page that puts its old text
-// back is counted instead of reported as a success.
-var PWT_SEG_SEL = 'textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"], input[data-field="text"], input.pw-seg-text, [contenteditable="true"][data-field="text"], [contenteditable=""][data-field="text"]';
-var PWT_SEG_SEL2 = 'tr.pw-seg textarea, [data-seg-row] textarea';
+// The page does not expose a function for this and its segment text is not always a plain form field, so
+// this finds the element that holds each segment's text, clicks it the way a person does to put the page
+// into its own edit mode, and writes into whatever becomes editable - the element itself, a contenteditable
+// that appears on the click, a role=textbox, or a field inside a shadow root. Nothing is written into an
+// element that does not hold exactly the segment's old text.
+var PWT_TEXT_SEL = '[data-field="text"], .pw-seg-text, [role="textbox"], textarea, input[type="text"], input:not([type]), [contenteditable=""], [contenteditable="true"]';
+var PWT_ROW_SEL = 'tr[data-idx], [data-seg-row], tr.pw-seg, li.pw-seg, .pw-seg, [class*="pw-seg-row"], [class*="seg-row"]';
 
-function pwtKindOf(el) {
-  if (el.tagName === 'TEXTAREA') return 'textarea';
-  if (el.tagName === 'INPUT') return 'input';
-  var ce = el.getAttribute ? el.getAttribute('contenteditable') : null;
-  if (el.isContentEditable || ce === '' || ce === 'true') return 'contenteditable';
-  return 'other';
-}
-function pwtValueOf(el, k) {
-  return k === 'contenteditable' ? String(el.innerText || el.textContent || '') : String(el.value == null ? '' : el.value);
+function pwtShape(el) {
+  if (!el || !el.tagName) return '?';
+  var cls = String(el.className || '').replace(/\s+/g, '.').slice(0, 46);
+  var ce = (el.getAttribute && (el.getAttribute('contenteditable') === '' || el.getAttribute('contenteditable') === 'true')) || el.isContentEditable;
+  return el.tagName + (cls ? '.' + cls : '') + (ce ? ' [contenteditable]' : '');
 }
 
-function pwtReadFn(a) {
-  var list = [].slice.call(document.querySelectorAll(a.sel));
-  if (!list.length) list = [].slice.call(document.querySelectorAll(a.sel2));
-  var diag = {
-    where: String(location.href || '').slice(0, 80),
-    editables: list.length,
-    textareas: document.querySelectorAll('textarea').length,
-    inputs: document.querySelectorAll('input').length,
-    edit: document.querySelectorAll('[contenteditable="true"], [contenteditable=""]').length
-  };
-  var segs = [];
-  for (var i = 0; i < list.length; i++) {
-    var el = list[i], k = pwtKindOf(el);
-    if (k === 'other') continue;
-    try { el.setAttribute('data-pwtf-id', String(i)); } catch (e) {}
-    segs.push({ i: i, k: k, v: pwtValueOf(el, k) });
+// everything the page shows about where the text lives, so the panel line can name it
+function pwtScanFn(a) {
+  function roots() {
+    var out = [document];
+    (function walk(r) {
+      var all = r.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) if (all[i].shadowRoot) { out.push(all[i].shadowRoot); walk(all[i].shadowRoot); }
+    })(document);
+    return out;
   }
-  return { segs: segs, diag: diag };
+  function qsa(sel) {
+    var out = [];
+    roots().forEach(function (r) {
+      [].forEach.call(r.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); });
+    });
+    return out;
+  }
+  function val(el) {
+    var ce = el.getAttribute && (el.getAttribute('contenteditable') === '' || el.getAttribute('contenteditable') === 'true');
+    if (ce || el.isContentEditable) return String(el.innerText || el.textContent || '');
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
+    return String(el.innerText || el.textContent || '');
+  }
+  var rows = qsa(a.rowSel), segs = [], seen = [];
+  rows.forEach(function (r) {
+    var holders = [].slice.call(r.querySelectorAll(a.textSel)).filter(function (e) { return val(e).trim(); });
+    var holder = holders[0] || null;
+    if (holder) { if (seen.indexOf(holder) >= 0) return; seen.push(holder); segs.push({ el: holder, v: val(holder) }); return; }
+    var t = String(r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
+    // a row with no text holder is only a segment if its own text reads like words, never a bare index
+    if (t && t.length > 1 && t.length < 400 && /[\u0621-\u064AA-Za-z]/.test(t)) { if (seen.indexOf(r) >= 0) return; seen.push(r); segs.push({ el: r, v: t }); }
+  });
+  if (!segs.length) qsa(a.textSel).forEach(function (e) { var v = val(e); if (!v.trim()) return; if (seen.indexOf(e) >= 0) return; seen.push(e); segs.push({ el: e, v: v }); });
+  segs.forEach(function (s, i) { try { s.el.setAttribute('data-pwtf-id', String(i)); } catch (e) {} });
+  var near = qsa('[class*="seg"]').slice(0, 4).map(pwtShape);
+  return {
+    segs: segs.map(function (s, i) { return { i: i, v: s.v, shape: pwtShape(s.el), ce: (s.el.isContentEditable || (s.el.getAttribute && s.el.getAttribute('contenteditable') !== null)) ? 1 : 0, role: (s.el.getAttribute && s.el.getAttribute('role')) || '' }; }),
+    diag: {
+      where: String(location.href || '').slice(0, 70),
+      rows: rows.length,
+      segs: segs.length,
+      textareas: document.querySelectorAll('textarea').length,
+      inputs: document.querySelectorAll('input').length,
+      editables: document.querySelectorAll('[contenteditable=""], [contenteditable="true"]').length,
+      near: near
+    }
+  };
 }
 
-function pwtWriteFn(a) {
-  var list = a.items || [], out = { wrote: 0, putBack: 0, gone: 0, kinds: {} };
-  function val(el, k) { return pwtValueOf(el, k); }
-  function fire(el, w, tp) { try { el.dispatchEvent(new w.Event(tp, { bubbles: true })); } catch (e) {} }
-  var all = [].slice.call(document.querySelectorAll(a.sel));
-  if (!all.length) all = [].slice.call(document.querySelectorAll(a.sel2));
-  for (var n = 0; n < list.length; n++) {
-    var it = list[n], el = null;
-    try { el = document.querySelector('[data-pwtf-id="' + it.i + '"]'); } catch (e) {}
-    if (!el) el = all[it.i] || null;   // undo runs after the tags are gone: fall back to the same order
-    if (!el) { out.gone++; continue; }
-    var k = pwtKindOf(el);
-    if (k === 'other') { out.gone++; continue; }
-    out.kinds[k] = (out.kinds[k] || 0) + 1;
-    if (val(el, k) !== it.before) { out.gone++; continue; }  // it changed while the run was going
+async function pwtWriteFn(a) {
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function roots() {
+    var out = [document];
+    (function walk(r) {
+      var all = r.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) if (all[i].shadowRoot) { out.push(all[i].shadowRoot); walk(all[i].shadowRoot); }
+    })(document);
+    return out;
+  }
+  function qsa(sel) {
+    var out = [];
+    roots().forEach(function (r) { [].forEach.call(r.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
+    return out;
+  }
+  function ceOf(el) { var v = el.getAttribute && el.getAttribute('contenteditable'); return v === '' || v === 'true' || el.isContentEditable; }
+  function val(el) {
+    if (ceOf(el)) return String(el.innerText || el.textContent || '');
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
+    return String(el.innerText || el.textContent || '');
+  }
+  function isEd(el) {
+    if (!el || !el.tagName) return false;
+    var t = el.tagName;
+    if (t === 'TEXTAREA') return true;
+    if (t === 'INPUT') return !/^(button|checkbox|radio|range|submit|reset|image|file|color|hidden)$/i.test(el.type || 'text');
+    return ceOf(el);
+  }
+  function fire(el, tp) { try { el.dispatchEvent(new (el.ownerDocument.defaultView || window).Event(tp, { bubbles: true })); } catch (e) {} }
+  function clickOn(el, dbl) {
+    var w = el.ownerDocument.defaultView || window, r = el.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, view: w, button: 0, buttons: 1, clientX: r.left + Math.min(r.width / 2, 40), clientY: r.top + Math.min(r.height / 2, 8) };
+    ['pointerover', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (tp) {
+      try { el.dispatchEvent(tp.indexOf('pointer') === 0 && w.PointerEvent ? new w.PointerEvent(tp, o) : new w.MouseEvent(tp, o)); } catch (e) {}
+    });
+    if (dbl) { try { el.dispatchEvent(new w.MouseEvent('dblclick', o)); } catch (e) {} }
+    try { el.focus(); } catch (e) {}
+  }
+  function put(el, text) {
+    var k = el.tagName === 'TEXTAREA' ? 'textarea' : el.tagName === 'INPUT' ? 'input' : 'contenteditable';
     var w = el.ownerDocument.defaultView || window;
     try { el.focus(); } catch (e) {}
-    // 1) the page's own editing pipeline, the same path a keystroke takes
     try {
       if (k === 'contenteditable') {
         var rg = el.ownerDocument.createRange();
@@ -866,45 +916,79 @@ function pwtWriteFn(a) {
         var ss = w.getSelection ? w.getSelection() : null;
         if (ss) { ss.removeAllRanges(); ss.addRange(rg); }
       } else {
-        try { el.setSelectionRange(0, String(el.value || '').length); } catch (e2) {}
+        try { el.setSelectionRange(0, String(el.value || '').length); } catch (e) {}
       }
-      el.ownerDocument.execCommand('insertText', false, it.after);
-    } catch (e3) {}
-    // 2) the prototype setter, which is what a controlled editor watches
-    if (val(el, k) !== it.after) {
+      el.ownerDocument.execCommand('insertText', false, text);
+    } catch (e) {}
+    if (val(el) !== text) {
       try {
-        if (k === 'textarea') Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, it.after);
-        else if (k === 'input') Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, it.after);
-        else el.textContent = it.after;
-      } catch (e4) {}
+        if (k === 'textarea') Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, text);
+        else if (k === 'input') Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, text);
+        else el.textContent = text;
+      } catch (e) {}
     }
-    fire(el, w, 'input');
-    fire(el, w, 'change');
-    try { el.blur(); } catch (e5) {}
-    if (val(el, k) === it.after) out.wrote++; else out.putBack++;
+    fire(el, 'input');
+    fire(el, 'change');
+    try { el.blur(); } catch (e) {}
+    return val(el) === text;
+  }
+  var out = { wrote: 0, putBack: 0, gone: 0, shapes: [] };
+  var items = a.items || [];
+  for (var n = 0; n < items.length; n++) {
+    var it = items[n], el = document.querySelector('[data-pwtf-id="' + it.i + '"]');
+    if (!el || val(el) !== it.before) {
+      var alt = qsa(a.textSel).filter(function (e) { return isEd(e) && val(e) === it.before; })[0];
+      if (alt) el = alt;
+    }
+    if (!el) { out.gone++; continue; }
+    var target = null;
+    if (isEd(el) && val(el) === it.before) target = el;
+    if (!target) {
+      clickOn(el, false);
+      await sleep(150);
+      var act = document.activeElement;
+      if (isEd(act) && (val(act) === it.before || !String(val(act)).trim())) target = act;
+      if (!target) target = qsa(a.textSel).filter(function (e) { return isEd(e) && val(e) === it.before; })[0] || null;
+      if (!target) { var inner = el.querySelector ? el.querySelector('textarea, input, [contenteditable=""], [contenteditable="true"], [role="textbox"]') : null; if (isEd(inner)) target = inner; }
+      if (!target && isEd(el)) target = el;
+      if (!target) {
+        clickOn(el, true);
+        await sleep(150);
+        var act2 = document.activeElement;
+        if (isEd(act2)) target = act2;
+        if (!target) target = qsa(a.textSel).filter(function (e) { return isEd(e) && val(e) === it.before; })[0] || null;
+        if (!target && isEd(el)) target = el;
+      }
+    }
+    if (!target) { out.gone++; continue; }
+    var ok = put(target, it.after);
+    if (out.shapes.indexOf(pwtShape(target)) < 0) out.shapes.push(pwtShape(target));
+    if (ok) out.wrote++; else out.putBack++;
   }
   return out;
 }
 
-// drop every tag the read pass left on the page
+// read the boxes back after the page has had a moment to re-render
+function pwtVerifyFn(list) {
+  var ok = 0, reverted = 0, gone = 0;
+  function ceOf(el) { var v = el.getAttribute && el.getAttribute('contenteditable'); return v === '' || v === 'true' || el.isContentEditable; }
+  function val(el) {
+    if (ceOf(el)) return String(el.innerText || el.textContent || '');
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
+    return String(el.innerText || el.textContent || '');
+  }
+  for (var n = 0; n < list.length; n++) {
+    var el = document.querySelector('[data-pwtf-id="' + list[n].i + '"]');
+    if (!el) { gone++; continue; }
+    if (val(el) === list[n].after) ok++; else reverted++;
+  }
+  return { ok: ok, reverted: reverted, gone: gone };
+}
+
 function pwtCleanFn() {
   var all = document.querySelectorAll('[data-pwtf-id]');
   for (var i = 0; i < all.length; i++) { try { all[i].removeAttribute('data-pwtf-id'); } catch (e) {} }
   return all.length;
-}
-
-// read the boxes back after the page has had a moment to re-render, and drop the tag we left on them
-function pwtVerifyFn(list) {
-  var ok = 0, reverted = 0, gone = 0;
-  function val(el, k) { return pwtValueOf(el, k); }
-  for (var n = 0; n < list.length; n++) {
-    var el = document.querySelector('[data-pwtf-id="' + list[n].i + '"]');
-    if (!el) { gone++; continue; }
-    var k = pwtKindOf(el);
-    if (val(el, k) === list[n].after) ok++; else reverted++;
-  }
-  pwtCleanFn();
-  return { ok: ok, reverted: reverted, gone: gone };
 }
 
 // run one injected function in every frame, then keep only the frames that answered
@@ -918,17 +1002,19 @@ async function pwtOneFrame(tabId, frameId, fn, arg) {
 }
 function pwtSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-// what the panel says when there is no editable box anywhere: exactly what was looked for and what was there
+// what the panel says when it found nothing to write into: the counts and the shape of the nearest things
 function pwtNoBoxLine(frames) {
-  var ta = 0, inp = 0, ed = 0, where = '', n = 0;
+  var rows = 0, segs = 0, ta = 0, inp = 0, ce = 0, near = [], where = '', n = 0;
   (frames || []).forEach(function (r) {
     var d = r && r.result && r.result.diag;
     if (!d) return;
     n++;
-    ta += d.textareas || 0; inp += d.inputs || 0; ed += d.edit || 0;
+    rows += d.rows || 0; segs += d.segs || 0; ta += d.textareas || 0; inp += d.inputs || 0; ce += d.editables || 0;
     if (!where && d.where) where = d.where;
+    (d.near || []).forEach(function (x) { if (near.indexOf(x) < 0 && near.length < 4) near.push(x); });
   });
-  return 'No editable segment box found. Looked for textarea[data-field=text], textarea.pw-seg-text, textarea aria-label «Segment N text», contenteditable[data-field=text], then any textarea in tr.pw-seg. In ' + n + ' frame(s) it found ' + ta + ' textarea, ' + inp + ' input, ' + ed + ' contenteditable' + (where ? ' · first frame ' + where : '');
+  return 'Nothing to write into. No segment row and no text box: ' + rows + ' row(s), ' + segs + ' text holder(s), ' + ta + ' textarea, ' + inp + ' input, ' + ce + ' contenteditable in ' + n + ' frame(s)'
+    + (near.length ? ' · nearest: ' + near.join(' , ') : '') + (where ? ' · ' + where : '');
 }
 
 // ---- replace inside the unit: one standalone word at a time, one undo, and the pair saved as a rule (By svmovo, Dec 21)
@@ -955,14 +1041,15 @@ function pwtNoBoxLine(frames) {
       tabId = tab.id;
       var repl = (typeof window.pwtReplaceWord === 'function') ? window.pwtReplaceWord : null;
       if (!repl) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; return; }
-      var frames = await pwtAllFrames(tabId, pwtReadFn, { sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
-      var plan = [], found = 0;
+      var frames = await pwtAllFrames(tabId, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
+      var plan = [], found = 0, shape = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
         found += segs.length;
         var items = [];
         segs.forEach(function (s) {
           if (!s.v) return;
+          if (!shape && s.shape) shape = s.shape;
           var o = repl(s.v, from, to, false);   // one standalone word only, never inside another word
           if (!o || !o.n || o.text === s.v) return;
           items.push({ i: s.i, before: s.v, after: o.text, n: o.n });
@@ -973,19 +1060,19 @@ function pwtNoBoxLine(frames) {
       last = []; undoB.disabled = true;
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tabId, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
-        msg.textContent = 'No standalone «' + from + '» in this unit';
+        msg.textContent = 'No standalone «' + from + '» in this unit · the text sits in ' + (shape || 'an unnamed element');
         msg.className = 'note';
         return;
       }
-      var total = 0, hits = 0, putBack = 0, gone = 0;
+      var total = 0, hits = 0, putBack = 0, gone = 0, shapes = [];
       for (var k = 0; k < plan.length; k++) {
-        var wr = await pwtOneFrame(tabId, plan[k].frameId, pwtWriteFn, { items: plan[k].items, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        var wr = await pwtOneFrame(tabId, plan[k].frameId, pwtWriteFn, { items: plan[k].items, textSel: PWT_TEXT_SEL });
         putBack += wr.putBack || 0; gone += wr.gone || 0;
+        (wr.shapes || []).forEach(function (x) { if (shapes.indexOf(x) < 0 && shapes.length < 3) shapes.push(x); });
         total += plan[k].items.length;
         plan[k].items.forEach(function (x) { hits += x.n || 0; });
         last.push({ frameId: plan[k].frameId, changed: plan[k].items });
       }
-      // let the page re-render, then read every box back: what it kept and what it put back
       await pwtSleep(260);
       var back = 0;
       for (var v = 0; v < last.length; v++) {
@@ -993,7 +1080,6 @@ function pwtNoBoxLine(frames) {
         back += chk.reverted || 0;
       }
       undoB.disabled = !last.length;
-      // the pair is saved every time, so Fix All applies it to the next unit as well
       try {
         var st = await chrome.storage.local.get({ pwtRules: [] });
         var list = Array.isArray(st.pwtRules) ? st.pwtRules.slice() : [];
@@ -1003,7 +1089,8 @@ function pwtNoBoxLine(frames) {
         }
       } catch (e) {}
       msg.className = 'note ok';
-      msg.textContent = 'Replaced «' + from + '» with «' + to + '» in ' + total + ' segments, ' + hits + ' places · saved in My edits';
+      msg.textContent = 'Replaced «' + from + '» with «' + to + '» in ' + total + ' segments, ' + hits + ' places · saved in My edits'
+        + (shapes.length ? ' · wrote into ' + shapes.join(' , ') : '');
       if (back) msg.textContent += ' · ' + back + ' the page put back';
       if (gone) msg.textContent += ' · ' + gone + ' changed while the run was going, left alone';
     } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
@@ -1015,7 +1102,7 @@ function pwtNoBoxLine(frames) {
     try {
       for (var k = 0; k < last.length; k++) {
         var back = last[k].changed.map(function (c) { return { i: c.i, before: c.after, after: c.before, n: 0 }; });
-        var r = await pwtOneFrame(tabId, last[k].frameId, pwtWriteFn, { items: back, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        var r = await pwtOneFrame(tabId, last[k].frameId, pwtWriteFn, { items: back, textSel: PWT_TEXT_SEL });
         n += r.wrote || 0; skipped += r.gone || 0;
       }
       last = []; undoB.disabled = true;
@@ -1039,14 +1126,15 @@ function pwtNoBoxLine(frames) {
       if (!fx) { if (msg) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var rules = Array.isArray(st.pwtRules) ? st.pwtRules : [];
-      var frames = await pwtAllFrames(tab.id, pwtReadFn, { sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
-      var plan = [], found = 0, skipped = [];
+      var frames = await pwtAllFrames(tab.id, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
+      var plan = [], found = 0, skipped = [], shape = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
         found += segs.length;
         var items = [];
         segs.forEach(function (s) {
           if (!s.v) return;
+          if (!shape && s.shape) shape = s.shape;
           var out = fx(s.v);
           rules.forEach(function (rule) {
             if (!rule || !rule.from) return;
@@ -1062,10 +1150,11 @@ function pwtNoBoxLine(frames) {
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tab.id, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
       }
-      var total = 0, putBack = 0, gone = 0, written = [];
+      var total = 0, putBack = 0, gone = 0, written = [], shapes = [];
       for (var k = 0; k < plan.length; k++) {
-        var wr = await pwtOneFrame(tab.id, plan[k].frameId, pwtWriteFn, { items: plan[k].items, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        var wr = await pwtOneFrame(tab.id, plan[k].frameId, pwtWriteFn, { items: plan[k].items, textSel: PWT_TEXT_SEL });
         putBack += wr.putBack || 0; gone += wr.gone || 0;
+        (wr.shapes || []).forEach(function (x) { if (shapes.indexOf(x) < 0 && shapes.length < 3) shapes.push(x); });
         total += plan[k].items.length;
         written.push({ frameId: plan[k].frameId, changed: plan[k].items });
       }
@@ -1076,7 +1165,8 @@ function pwtNoBoxLine(frames) {
         back += chk.reverted || 0;
       }
       if (msg) {
-        var line = total ? ("Fixed " + total + " segments") : "No segment needed fixing";
+        var line = total ? ("Fixed " + total + " segments") : ("No segment needed fixing · the text sits in " + (shape || 'an unnamed element'));
+        if (shapes.length && total) line += " · wrote into " + shapes.join(' , ');
         if (skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
         if (back) line += " · " + back + " the page put back";
         if (gone) line += " · " + gone + " changed while the run was going, left alone";

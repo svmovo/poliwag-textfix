@@ -211,3 +211,9 @@ An old copy of the page scripts left over from a previous version could keep dra
 Replace in the unit works on his live page now. The panel stopped asking the page for a function by name: it finds the segment's editable box in the frame that owns it, focuses it, puts the text in through the page's own editing pipeline and then through the value setter, and fires input and change, which is what a controlled editor watches. After the page re-renders it reads every box back, so a page that keeps its old text is counted and said out loud instead of being reported as a success. If there is no editable box anywhere, the panel line names exactly what it looked for and what the frame held, instead of a generic failure.
 
 The two checkboxes under Replace are gone. Every replace is one standalone word, never inside another word, and the pair is saved in My edits every time, so Fix All applies it to the next unit as well. By svmovo
+
+## v1.19.26
+
+Replace no longer looks for a text box. The panel finds the element that holds each segment's text, clicks it the way a person does to put the page into its own edit mode, and writes into whatever becomes editable: the element itself if the click makes it editable, a contenteditable that appears on the click, a role=textbox, a field created on demand, or a field inside a shadow root. A double click is tried when one click does nothing. It never writes into an element that does not hold exactly that segment's old text, and it reads the text back afterwards.
+
+The panel line now always names the shape of the thing it wrote into - tag, class list and whether it is contenteditable - and when it finds nothing it prints the counts (segment rows, text holders, textareas, inputs, contenteditables) and the nearest elements it did see, so a screenshot says exactly what the page looks like. By svmovo

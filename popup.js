@@ -651,7 +651,7 @@ async function pwtRunAllFrames(tabId, kind) {
     allDone = states.every(function (v) { return v.done; });
     if (allDone) break;
   }
-  var out = { merged: 0, extended: 0, trimmed: 0, filled: 0, accent: 0, sex: 0, extra: 0, skipped: [], failed: [], needsEye: [], report: [], deadair: 0, noaction: 0, frames: states.length, stillRunning: states.filter(function (v) { return !v.done; }).length, healed: !!have.healed };
+  var out = { merged: 0, extended: 0, trimmed: 0, filled: 0, accent: 0, sex: 0, extra: 0, skipped: [], failed: [], needsEye: [], report: [], sexUncertain: [], deadair: 0, noaction: 0, frames: states.length, stillRunning: states.filter(function (v) { return !v.done; }).length, healed: !!have.healed };
   states.forEach(function (st) {
     var r = st.r || {};
     if (r.error) out.failed.push(r.error);
@@ -661,6 +661,7 @@ async function pwtRunAllFrames(tabId, kind) {
     out.trimmed += r.trimmed || 0;
     out.accent += r.accent || 0;
     out.sex += r.sex || 0;
+    if (r.sexUncertain) out.sexUncertain = (out.sexUncertain || []).concat(r.sexUncertain);
     out.extra += r.extra || 0;
     if (r.needsEye) out.needsEye = out.needsEye.concat(r.needsEye);
     if (r.report) out.report = out.report.concat(r.report);
@@ -738,6 +739,7 @@ async function pwtRunAllFrames(tabId, kind) {
       if (r.sex) bits.push("sex " + r.sex);
       if (r.extra) bits.push("extra speaker = No");
       var line = bits.length ? ("Filled: " + bits.join(", ")) : "Nothing was filled";
+      if (r.sexUncertain && r.sexUncertain.length) line += " · sex picked, not proven: " + r.sexUncertain.join(", ");
       if (r.report && r.report.length) line += "\n" + r.report.join("\n");
       if (r.needsEye && r.needsEye.length) line += "\nNeeds your eye: " + r.needsEye.join(" | ");
       var why = (r.skipped && r.skipped[0]) || (r.failed && r.failed[0]) || "";

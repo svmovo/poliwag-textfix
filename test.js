@@ -74,7 +74,7 @@ chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in 
 chk(/clickOn\(el, false\)/.test(pop) && /dblclick/.test(pop),'the write path does not click the segment into edit mode');
 chk(/pwtShape\(/.test(pop) && /nearest: /.test(pop),'the panel line does not print the shape it writes into');
 chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
-chk(man.version==='1.19.29','manifest version is '+man.version);
+chk(man.version==='1.19.30','manifest version is '+man.version);
 chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true && s.match_origin_as_fallback===true),'fix.js is not injected into blank/srcdoc frames');
 chk(man.content_scripts.some(s=>s.js.indexOf('maint.js')>=0 && s.match_origin_as_fallback===true),'maint.js is not injected into srcdoc frames');
 chk(/pw-segments \[data-seg-row\]\[data-idx/.test(pop),'the write path does not use the #pw-segments rows');
@@ -86,4 +86,6 @@ chk(/getClientRects/.test(pop),'the not-saving banner check does not skip hidden
 chk(/looked ' \+ scanRes\.tries/.test(pop),'the nothing-found line does not say how many scans ran');
 chk(/function dedupeByName/.test(pop) && /has\(have, t\.name\)/.test(pop),'the topics set is not deduped by official name');
 chk(/if \(list\.length < 3\) \{ say\("Could only get/.test(pop),'a set shorter than three is still inserted');
+chk(/function pickSex\(items\)/.test(fs.readFileSync(__dirname+'/maint.js','utf8')),'maint.js has no pickSex fallback');
+chk(/sexUncertain/.test(pop),'the panel does not name the uncertain sex picks');
 console.log(sbad?'static failures '+sbad:'static all pass');

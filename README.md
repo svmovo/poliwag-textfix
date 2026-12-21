@@ -237,3 +237,9 @@ Topics: three is the floor now. When the AI returns one or two, the panel asks i
 ## v1.19.29
 
 The topics set can never repeat a name. After the third topic is added the whole set is deduped by the official name, exactly as written; if the model's extra topic collides with one already chosen, it is asked again with the chosen names listed as forbidden; and if it still collides, the next unused official name from the 68 is taken and its description written from the unit's own sentences. A set of fewer than three is never inserted. By svmovo
+
+## v1.19.30
+
+The topics set can never repeat a name: after the third topic is added the whole set is deduped by the official name exactly as written, a colliding extra is asked again with the chosen names listed as forbidden, and if it still collides the next unused official name is taken and described from the unit's own sentences. Fewer than three is never inserted.
+
+Speaker metadata now decides Sex for every speaker instead of leaving it to you. Its own words decide when they point one way (first-person verb forms, gendered adjectives and self-descriptions). When they are neutral or mixed it takes the best pick in this order: more feminine than masculine cues, then a gendered word in the speaker's own label, then the rest of the unit's speakers, and last a plain pick. Anything that did not come from the speaker's own words is marked uncertain, listed up front in the panel line and named with its reason in the per-speaker report. By svmovo

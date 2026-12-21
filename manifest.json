@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Poliwag Text Fix v1.19.29",
+  "name": "Poliwag Text Fix v1.19.30",
   "short_name": "Text Fix",
-  "version": "1.19.29",
-  "version_name": "V1.19.29 by svmovo",
+  "version": "1.19.30",
+  "version_name": "V1.19.30 by svmovo",
   "description": "The Poliwag text tools open inside the Maven page from a small arrow, with a floating letters card and a mic that dictates into the segment you are on. By svmovo.",
   "author": "svmovo",
   "permissions": [

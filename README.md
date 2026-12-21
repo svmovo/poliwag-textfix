@@ -233,3 +233,7 @@ Replace and Fix All work on the live unit now. The cause of every failure since 
 Two smaller things in the same build: Maven keeps a hidden copy of its «Edits are not saving…» banner in the page, so only a banner the user can actually see counts as a failed write; and when nothing is found the panel says how many times it looked, because the editor iframe can arrive a couple of seconds after the page.
 
 Topics: three is the floor now. When the AI returns one or two, the panel asks it once more for one close topic from the 68 that is not already chosen, and if it still returns nothing it takes the official name the unit's own words point at most and fills the description with the unit's own sentences, quoted. By svmovo
+
+## v1.19.29
+
+The topics set can never repeat a name. After the third topic is added the whole set is deduped by the official name, exactly as written; if the model's extra topic collides with one already chosen, it is asked again with the chosen names listed as forbidden; and if it still collides, the next unused official name from the 68 is taken and its description written from the unit's own sentences. A set of fewer than three is never inserted. By svmovo

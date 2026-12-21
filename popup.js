@@ -469,25 +469,44 @@ if (csBtn) csBtn.onclick = async function () {
     if (!pick.length) pick = ranked.slice(0, 2);
     return { name: best, desc: pick.map(function (x) { return x.s; }).join('\n') };
   }
+  // a repeated name is never allowed, whatever the model returns
+  function dedupeByName(list) {
+    var out = [], seen = {};
+    (list || []).forEach(function (t) {
+      if (!t || !t.name) return;
+      var k = String(t.name);            // exact official string
+      if (seen[k]) return;
+      seen[k] = 1; out.push(t);
+    });
+    return out;
+  }
+  function has(list, name) { return list.some(function (x) { return x.name === name; }); }
   async function topUp(list, text, cfg) {
-    var have = list.slice(), tries = 0;
+    var have = dedupeByName(list), tries = 0;
+    // the chosen names are sent as forbidden, and nothing already in the set can be added again
     while (have.length < 3 && tries < 2) {
       tries++;
       var more = [];
       try { more = await askOneMore(have, text, cfg); } catch (e) { more = []; }
       var added = 0;
-      more.forEach(function (t) { if (have.length < 3 && !have.some(function (x) { return x.name === t.name; })) { have.push(t); added++; } });
+      dedupeByName(more).forEach(function (t) {
+        if (have.length >= 3 || has(have, t.name)) return;
+        have.push(t); added++;
+      });
       if (!added) break;
     }
-    while (have.length < 3) {
+    // still short, or the model kept repeating: the next unused official name, described from the unit itself
+    var guard = 0;
+    while (have.length < 3 && guard++ < 68) {
       var extra = localFill(have, text);
-      if (!extra) break;
+      if (!extra || has(have, extra.name)) break;
       have.push(extra);
     }
-    return have;
+    return dedupeByName(have);
   }
   window.__topUp = topUp;
   window.__localFill = localFill;
+  window.__dedupeByName = dedupeByName;
   btn.onclick = async function () {
     var p = await load();
     if (!p || !p.key) { say("No AI key. Put the key in AI settings below, or paste the topics in the box and press Insert.", 'err'); return; }
@@ -535,11 +554,10 @@ if (csBtn) csBtn.onclick = async function () {
       if (!reply) { say("Odd reply from the AI: " + norm(raw).slice(0, 170), 'err'); return; }
       var list = parseReply(reply);
       if (!list.length) { say("The AI returned names outside the 68: " + norm(reply).slice(0, 170), 'err'); return; }
-      // never fewer than three: top up with one close topic from the model, then from the unit's own words
-      if (list.length < 3) {
-        say("The AI gave " + list.length + ". Making it three…");
-        try { list = await topUp(list, text, { base: base, model: model, key: p.key }); } catch (e) {}
-      }
+      // never fewer than three and never a repeated name: top up from the model, then from the unit's own words
+      if (list.length < 3) say("The AI gave " + list.length + ". Making it three…");
+      try { list = await topUp(list, text, { base: base, model: model, key: p.key }); } catch (e) {}
+      if (list.length < 3) { say("Could only get " + list.length + " topics for this unit, so nothing was inserted.", 'err'); return; }
       if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
       say("Adding " + list.length + " topics in Maven…");
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });

@@ -77,6 +77,10 @@
     '</div>' +
     '<div class="mlang" id="mlang" hidden title="Dictation language">AR</div>' +
     '<div class="mtip" id="mtip" hidden></div>';
+  try {
+    var stale = DOC.getElementById('pw-dock');
+    if (stale && stale !== host) stale.parentNode.removeChild(stale);
+  } catch (e) {}
   DOC.documentElement.appendChild(host);
   var $ = function (id) { return sh.getElementById(id); };
   var win = $('win'), body = $('body');

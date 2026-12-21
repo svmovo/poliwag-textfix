@@ -199,3 +199,9 @@ Two word pairs are saved as his own editable rules: قلي becomes قولي, and
 Tag shortcuts gain two empty slots: type your own word and press your own key, and that word drops into the segment at the cursor.
 
 The arrow at the top right of the Maven page no longer slides left when the panel opens: it stays in the corner, on top of the panel. By svmovo
+
+## v1.19.24
+
+The arrow now closes the panel it opened. The cause was stacking: the panel was drawn after the arrow and covered it, so the same corner was no longer pressable once the panel was open. The arrow sits above the panel now, stays pinned in the top right corner, and shows a cross while the panel is open.
+
+An old copy of the page scripts left over from a previous version could keep drawing its own arrow with the old behaviour in a tab that was already open. Both the arrow and the floating card now remove any previous copy of themselves before drawing, so only one of each exists. By svmovo

@@ -147,6 +147,28 @@
   // words that are not verbs and must not swallow the pronoun ("ده لك", "من لي", "الكتاب لك", "ما لك")
   var NO_JOIN = /^(في|من|على|الى|إلى|الي|عن|مع|ده|دي|دول|هذا|هذه|هذي|ذلك|تلك|او|أو|ثم|بس|لكن|ولكن|ان|إن|أن|انه|انها|لا|ما|مش|هو|هي|هم|انا|أنا|انت|أنت|احنا|نحن|كل|بين|عند|قبل|بعد|حتى|لما|لو|اذا|إذا|الا|إلا|ولا|يعني|كمان|اوي|جدا|ايه|ليه|فين|مين|ازاي|امتى|كام|زي|دلوقتي|فوق|تحت|طيب|هات|هاك)$/;
   var AR_L = '\\u0621-\\u064A';
+  // Only a verb takes the attached pronoun (هقول لك -> هقولك). Anything else stays as written, so
+  // «يشفع له» is never joined: the word before the pronoun must be a known verb stem, after stripping
+  // the Egyptian prefixes (ه/ا/ي/ت/ن/ب) and the past endings.
+  var VERB_STEMS = {};
+  ('قول قال راح روح جيب جاب عمل حط وصل خد شوف شاف عرف قعد لبس بقى دي جري نام صحى قدر حب فتح قفل كتب قرا سمع باع دفع سيب مسك كل شرب ركب نزل طلع دخل خرج رجع بات لعب كسب خسر شرح فهم درس حضر سافر صرف غسل مسح نظف طبخ جهز رتب حجز خلي شايف جايب واخد حكي كلم ساعد جرب قابل شكر سلم سأل سال جاوب حسب ظبط ضبط ركز حس فكر استنى اتكلم اتحرك رايح نازل طالع داخل خارج قاعد واقف جالس ماشي').split(' ').forEach(function (w) { VERB_STEMS[normKey(w)] = 1; });
+  var VERB_END = /(ت|تي|توا|تم|تن|نا|وا|ها|هم|هما|ه|اها)$/;
+  function isVerbWord(w) {
+    var x = normKey(String(w || '')).replace(/^[وف]/, '');
+    if (!x) return false;
+    var cand = [x];
+    if (/^ه/.test(x)) cand.push(x.slice(1));
+    if (/^(ا|ي|ت|ن|ب)/.test(x)) cand.push(x.slice(1));
+    if (/^(بت|مب|ما)/.test(x)) cand.push(x.replace(/^(بت|مب|ما)/, ''));
+    for (var i = 0; i < cand.length; i++) {
+      var c = cand[i];
+      if (VERB_STEMS[c]) return true;
+      var base = c.replace(VERB_END, '');
+      if (base !== c && VERB_STEMS[base]) return true;
+      if (base !== c && VERB_STEMS[normKey(base).replace(/^(ا|ي|ت|ن|ب)/, '')]) return true;
+    }
+    return false;
+  }
   var JOIN_RE = new RegExp('(^|[^' + AR_L + '])([' + AR_L + ']{2,})[ \\t]+(' + PRON + ')(?![' + AR_L + '])', 'g');
   function joinPronouns(t) {
     return t.replace(JOIN_RE, function (m, pre, w, p) {
@@ -154,6 +176,7 @@
       var bm = /^([وف]?)بالنسب[ةه]$/.exec(k);
       if (bm) return pre + bm[1] + 'بالنسبا' + p;  // بالنسبة لي -> بالنسبالي
       if (NO_JOIN.test(w) || NO_JOIN.test(k) || NO_JOIN.test(k.replace(/^[وف]/, '')) || /^(ال|وال|بال|لل|فال)/.test(k) || /[ةىشه]$/.test(w) || isNumKey(k)) return m;   // a word ending in ه already carries a pronoun (معاه لها stays)
+      if (!isVerbWord(w)) return m;   // not a verb, so no pronoun to attach: «يشفع له» stays as it is
       if (/^[وف]?ها.{3,}/.test(w) && !/^[وف]?هات$/.test(w)) w = w.replace(/^([وف]?)ها/, '$1ه');   // colloquial future: هاقول -> هقول
       if (p === 'له' && /^[وف]?[\u0621-\u064A]{2,}اها$/.test(w)) w = w.slice(0, -3) + 'ها';   // participle + her + له: جايباها له -> جايبهاله
       if (/^[\u0621-\u064A]{3,}وا$/.test(w)) w = w.slice(0, -1);        // قالوا لي -> قالولي
@@ -207,7 +230,7 @@
     });
   }
   // 4) حوالي -> حواليا only when no word follows it (قعدوا حوالي -> قعدوا حواليا; حوالي الساعة stays)
-  var HAWALI_RE = new RegExp('(^|[^' + AR_L + '])حوالي(?![ \t]+[' + AR_L + '])', 'g');
+  var HAWALI_RE = new RegExp('(^|[^' + AR_L + '])حوالي(?![ \t]*[' + AR_L + '])', 'g');
   function fixHawali(t) { return t.replace(HAWALI_RE, function (m, pre) { return pre + 'حواليا'; }); }
   // 5) هم -> هما when it stands alone (By svmovo, Dec 17)
   var HOM_RE = new RegExp('(^|[ \t])هم(?![' + AR_L + '])', 'g');
@@ -262,7 +285,7 @@
     });
   }
   // ---- tashkeel is stripped; fathatan (tanween) is kept only on common words normally written with it (By svmovo, Dec 6)
-  var TW_KEEP = {}; 'شكرا جدا ايضا اصلا مثلا فعلا دايما طبعا غالبا عموما يوميا خصوصا اساسا'.split(' ').forEach(function (w) { TW_KEEP[w] = 1; });
+  var TW_KEEP = {}; 'شكرا جدا ايضا اصلا مثلا فعلا دايما طبعا غالبا عموما يوميا خصوصا اساسا ابدا تماما'.split(' ').forEach(function (w) { TW_KEEP[w] = 1; });
   function stripMarksWord(w) {
     var plain = w.replace(/[\u064B-\u065F\u0670\u0640]/g, '');
     if (w.indexOf('\u064B') < 0 || plain.charAt(plain.length - 1) !== '\u0627') return plain;

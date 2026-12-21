@@ -28,6 +28,9 @@ const c=[
 ['التيك توك والانستجرام','TikTok و Instagram'],['ايفون','iPhone'],['أيفون','iPhone'],['إيفون','iPhone'],['الايفون','iPhone'],['سامسونج','Samsung'],['السامسونج','Samsung'],['ترند','trend'],['الترند','trend'],['إنستجرام','Instagram'],['أنستجرام','Instagram'],['الإنستجرام','Instagram'],['مجهزة لي','مجهزالي'],['رايحة لها','رايحالها'],['شنطة لي','شنطة لي'],['عندي ميتينج بكرة','عندي meeting بكرة'],['الكورس ده اونلاين','course ده online'],['فيديو كول على الزوم','video call على Zoom'],['حاجة سوشيال ميديا','حاجة social media'],['الباسورد والاكاونت','password و account'],
 ['مئة','مية'],['المئة','المية'],['بالمئة','بالمية'],['والمئة','والمية'],['مائة','مية'],['المائة','المية'],['خمسين بالمئة','خمسين بالمية'],['مئة جنيه','ميت جنيه'],
 ['باقول وباحب وبأحس وباخد وبامشي','بقول وبحب وبحس وبخد وبمشي'],['باب بابا بارد باكر باقي باسم بالنسبة بالظبط','باب بابا بارد باكر باقي باسم بالنسبة بالظبط'],
+['اللي حواليه كلام','اللي حواليه كلام'],['حواليها وحواليي','حواليها وحواليي'],['قعدوا حوالي','قعدوا حواليا'],['حوالي الساعة','حوالي الساعة'],
+['يشفع له ويشفع لهم','يشفع له ويشفع لهم'],['محمد له','محمد له'],['الكتاب له','الكتاب له'],
+['أبدًا وتمامًا وجدًا','أبدًا وتمامًا وجدًا'],['شكرًا وجدًا وأيضًا وأصلًا وأبدًا وتمامًا','شكرًا وجدًا وأيضًا وأصلًا وأبدًا وتمامًا'],
 ];
 const hz=fixText('سُؤَالٌ مَسْؤُول شَيْءٌ أَنَا إِنْ آآ',{hamza:'strip'});if(hz!=='سوال مسوول شي انا ان آآ'){console.log('FAIL hamza strip',hz)}
 let bad=0;for(const [i,e] of c){const o=fixText(i);if(o!==e){bad++;console.log('FAIL',i,'=>',o,'expected',e)}}
@@ -74,7 +77,7 @@ chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in 
 chk(/clickOn\(el, false\)/.test(pop) && /dblclick/.test(pop),'the write path does not click the segment into edit mode');
 chk(/pwtShape\(/.test(pop) && /nearest: /.test(pop),'the panel line does not print the shape it writes into');
 chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
-chk(man.version==='1.19.30','manifest version is '+man.version);
+chk(man.version==='1.19.31','manifest version is '+man.version);
 chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true && s.match_origin_as_fallback===true),'fix.js is not injected into blank/srcdoc frames');
 chk(man.content_scripts.some(s=>s.js.indexOf('maint.js')>=0 && s.match_origin_as_fallback===true),'maint.js is not injected into srcdoc frames');
 chk(/pw-segments \[data-seg-row\]\[data-idx/.test(pop),'the write path does not use the #pw-segments rows');

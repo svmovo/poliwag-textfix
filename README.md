@@ -243,3 +243,13 @@ The topics set can never repeat a name. After the third topic is added the whole
 The topics set can never repeat a name: after the third topic is added the whole set is deduped by the official name exactly as written, a colliding extra is asked again with the chosen names listed as forbidden, and if it still collides the next unused official name is taken and described from the unit's own sentences. Fewer than three is never inserted.
 
 Speaker metadata now decides Sex for every speaker instead of leaving it to you. Its own words decide when they point one way (first-person verb forms, gendered adjectives and self-descriptions). When they are neutral or mixed it takes the best pick in this order: more feminine than masculine cues, then a gendered word in the speaker's own label, then the rest of the unit's speakers, and last a plain pick. Anything that did not come from the speaker's own words is marked uncertain, listed up front in the panel line and named with its reason in the per-speaker report. By svmovo
+
+## v1.19.31
+
+Two rules were matching inside longer words and are fixed.
+
+حوالي becomes حواليا only when it is the whole word: «اللي حواليه» stays as it is, and so do حواليها and حواليي. «حوالي الساعة» still stays because a word follows it.
+
+The detached pronoun (له، لها، لي) is joined only to a verb that takes it: هقول لك becomes هقولك, قالوا لي becomes قالولي, أحط لها becomes أحطلها, رايح له becomes رايحله. Anything that is not a verb stays as written, so «يشفع له» is no longer turned into «يشفعله», and neither is a name or a noun followed by له.
+
+Tanween is kept on أبدًا and تمامًا as well now, like شكرًا وجدًا وأيضًا وأصلًا. By svmovo

@@ -386,7 +386,7 @@ if (csBtn) csBtn.onclick = async function () {
   };
   function SYSTEM() {
     return 'You pick topics for one spoken-transcript unit. You receive the unit segments as plain text; there is no audio.\n' +
-      'Choose between 3 and 9 topics from this fixed list, as many as the unit really supports. Three is a hard minimum: if the unit does not support at least three, return an empty list instead of padding. Use each name exactly as written, character for character:\n' +
+      'Choose between 3 and 9 topics from this fixed list, as many as the unit really supports. Three is the floor: if you can only justify one or two, still return those one or two and the panel adds a close one itself. Use each name exactly as written, character for character:\n' +
       OFFICIAL.join('; ') + '\n' +
       'Rules:\n' +
       '1. The topics must be the ones the unit actually spends the most talking time on. Put the strongest first. Use more topics when the unit genuinely covers more, never pad to reach a number.\n' +
@@ -422,6 +422,72 @@ if (csBtn) csBtn.onclick = async function () {
     return out;
   }
   window.__parseAI = parseReply;
+  // three is the floor: if the model justifies only one or two, ask it once more for one close topic,
+  // and if it still cannot, take the official name the unit's own words point at and describe it with the
+  // unit's own sentences. The description is always quoted from what was said, never written by us.
+  async function askOneMore(have, text, cfg) {
+    var used = have.map(function (t) { return t.name; });
+    var sys = 'You pick topics for one spoken-transcript unit. Choose exactly one more topic from this fixed list, the one closest to what the unit actually talks about, and it must not be one of these: ' + (used.join('; ') || '(none)') + '.\n' +
+      'Use a name from the list exactly as written, character for character: ' + OFFICIAL.join('; ') + '\n' +
+      'Write two or three short plain English lines saying only what the speakers actually say about it. Never invent names, numbers, places or opinions. No markdown, no numbering.\n' +
+      'Return only this JSON: {"topics":[{"name":"<exact name from the list>","notes":"<line 1>\\n<line 2>"}]}';
+    var res = await fetch(cfg.base + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + cfg.key },
+      body: JSON.stringify({ model: cfg.model, temperature: 0.3, messages: [{ role: 'system', content: sys }, { role: 'user', content: 'Unit segments:\n' + String(text).slice(0, 12000) }] })
+    });
+    if (!res.ok) return [];
+    var raw = await res.text(), data = null;
+    try { data = JSON.parse(raw); } catch (e) {}
+    var reply = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+    if (!reply) return [];
+    return parseReply(reply).filter(function (t) { return used.indexOf(t.name) < 0; });
+  }
+  function wordsOf(s) {
+    return String(s || '').toLowerCase().replace(/[^\u0621-\u064aa-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2; });
+  }
+  function sentencesOf(text) {
+    return String(text || '').split(/[.!\u061F?\n]+/).map(norm).filter(function (x) { return x.length > 12; });
+  }
+  function localFill(have, text) {
+    var used = have.map(function (t) { return t.name; });
+    var low = String(text || '').toLowerCase(), sents = sentencesOf(text);
+    var best = null, bestScore = -1;
+    OFFICIAL.forEach(function (n) {
+      if (used.indexOf(n) >= 0) return;
+      var score = 0;
+      wordsOf(n).forEach(function (w) { score += (low.match(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length; });
+      if (score > bestScore) { bestScore = score; best = n; }
+    });
+    if (!best) return null;
+    var ws = wordsOf(best), ranked = sents.map(function (x, i) {
+      var l = x.toLowerCase(), sc = 0;
+      ws.forEach(function (w) { if (l.indexOf(w) >= 0) sc++; });
+      return { s: x, sc: sc, i: i };
+    }).sort(function (a, b) { return (b.sc - a.sc) || (a.i - b.i); });
+    var pick = ranked.filter(function (x) { return x.sc > 0; }).slice(0, 3);
+    if (!pick.length) pick = ranked.slice(0, 2);
+    return { name: best, desc: pick.map(function (x) { return x.s; }).join('\n') };
+  }
+  async function topUp(list, text, cfg) {
+    var have = list.slice(), tries = 0;
+    while (have.length < 3 && tries < 2) {
+      tries++;
+      var more = [];
+      try { more = await askOneMore(have, text, cfg); } catch (e) { more = []; }
+      var added = 0;
+      more.forEach(function (t) { if (have.length < 3 && !have.some(function (x) { return x.name === t.name; })) { have.push(t); added++; } });
+      if (!added) break;
+    }
+    while (have.length < 3) {
+      var extra = localFill(have, text);
+      if (!extra) break;
+      have.push(extra);
+    }
+    return have;
+  }
+  window.__topUp = topUp;
+  window.__localFill = localFill;
   btn.onclick = async function () {
     var p = await load();
     if (!p || !p.key) { say("No AI key. Put the key in AI settings below, or paste the topics in the box and press Insert.", 'err'); return; }
@@ -469,7 +535,11 @@ if (csBtn) csBtn.onclick = async function () {
       if (!reply) { say("Odd reply from the AI: " + norm(raw).slice(0, 170), 'err'); return; }
       var list = parseReply(reply);
       if (!list.length) { say("The AI returned names outside the 68: " + norm(reply).slice(0, 170), 'err'); return; }
-      // fewer than three is fine now: whatever it justified goes in
+      // never fewer than three: top up with one close topic from the model, then from the unit's own words
+      if (list.length < 3) {
+        say("The AI gave " + list.length + ". Making it three…");
+        try { list = await topUp(list, text, { base: base, model: model, key: p.key }); } catch (e) {}
+      }
       if (box) box.value = list.map(function (t) { return t.name + '\n' + (t.desc || ''); }).join('\n\n');
       say("Adding " + list.length + " topics in Maven…");
       var r = await chrome.tabs.sendMessage(tab.id, { type: 'PWT_INSERT_TOPICS', topics: list }).catch(function () { return null; });
@@ -811,15 +881,15 @@ async function pwtRunAllFrames(tabId, kind) {
 var PWT_TEXT_SEL = '[data-field="text"], .pw-seg-text, [role="textbox"], textarea, input[type="text"], input:not([type]), [contenteditable=""], [contenteditable="true"]';
 var PWT_ROW_SEL = 'tr[data-idx], [data-seg-row], tr.pw-seg, li.pw-seg, .pw-seg, [class*="pw-seg-row"], [class*="seg-row"]';
 
-function pwtShape(el) {
-  if (!el || !el.tagName) return '?';
-  var cls = String(el.className || '').replace(/\s+/g, '.').slice(0, 46);
-  var ce = (el.getAttribute && (el.getAttribute('contenteditable') === '' || el.getAttribute('contenteditable') === 'true')) || el.isContentEditable;
-  return el.tagName + (cls ? '.' + cls : '') + (ce ? ' [contenteditable]' : '');
-}
-
 // everything the page shows about where the text lives, so the panel line can name it
 function pwtScanFn(a) {
+  // every helper an injected function uses must live inside it: executeScript carries only this function
+  function pwtShape(el) {
+    if (!el || !el.tagName) return '?';
+    var cls = String(el.className || '').replace(/\s+/g, '.').slice(0, 46);
+    var ce = (el.getAttribute && (el.getAttribute('contenteditable') === '' || el.getAttribute('contenteditable') === 'true')) || el.isContentEditable;
+    return el.tagName + (cls ? '.' + cls : '') + (ce ? ' [contenteditable]' : '');
+  }
   function applet() {
     try { if (document.querySelector('#pw-segments textarea[data-field="text"]')) return { d: document, own: true }; } catch (e) {}
     try {
@@ -851,11 +921,12 @@ function pwtScanFn(a) {
     if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
     return String(el.innerText || el.textContent || '');
   }
-  var found = applet(), segs = [], mode = 'none';
+  var found = applet(), segs = [], mode = 'none', rowCount = 0;
   if (found) {
     mode = found.own ? 'page' : 'srcdoc';
     var rows = found.d.querySelectorAll('#pw-segments [data-seg-row][data-idx]');
     if (!rows.length) rows = found.d.querySelectorAll('#pw-segments [data-seg-row]');
+    rowCount = rows.length;
     for (var i = 0; i < rows.length; i++) {
       var r = rows[i], ta = r.querySelector('textarea[data-field="text"]') || r.querySelector('textarea');
       if (!ta) continue;
@@ -865,6 +936,7 @@ function pwtScanFn(a) {
   if (!segs.length) {
     // older shape of the page: find the element that holds the text and click it into edit mode later
     var rows2 = qsa(a.rowSel), seen = [];
+    rowCount = rows2.length;
     rows2.forEach(function (r) {
       var holders = [].slice.call(r.querySelectorAll(a.textSel)).filter(function (e) { return val(e).trim(); });
       var holder = holders[0] || null;
@@ -881,7 +953,7 @@ function pwtScanFn(a) {
     segs: segs, mode: mode,
     diag: {
       where: String(location.href || '').slice(0, 70), mode: mode,
-      rows: segs.length,
+      rows: rowCount, segs: segs.length,
       textareas: document.querySelectorAll('textarea').length,
       inputs: document.querySelectorAll('input').length,
       editables: document.querySelectorAll('[contenteditable=""], [contenteditable="true"]').length,
@@ -891,6 +963,13 @@ function pwtScanFn(a) {
 }
 
 async function pwtWriteFn(a) {
+  // same rule as the scan: no top-level helper can be reached from here
+  function pwtShape(el) {
+    if (!el || !el.tagName) return '?';
+    var cls = String(el.className || '').replace(/\s+/g, '.').slice(0, 46);
+    var ce = (el.getAttribute && (el.getAttribute('contenteditable') === '' || el.getAttribute('contenteditable') === 'true')) || el.isContentEditable;
+    return el.tagName + (cls ? '.' + cls : '') + (ce ? ' [contenteditable]' : '');
+  }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function applet() {
     try { if (document.querySelector('#pw-segments textarea[data-field="text"]')) return { d: document, own: true }; } catch (e) {}
@@ -915,6 +994,10 @@ async function pwtWriteFn(a) {
   function qsa(sel) {
     var out = [];
     roots().forEach(function (r) { [].forEach.call(r.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
+    try {
+      var ap = applet();
+      if (ap && ap.d && ap.d !== document) [].forEach.call(ap.d.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); });
+    } catch (e) {}
     return out;
   }
   function ceOf(el) { var v = el.getAttribute && el.getAttribute('contenteditable'); return v === '' || v === 'true' || el.isContentEditable; }
@@ -969,7 +1052,10 @@ async function pwtWriteFn(a) {
   for (var n = 0; n < items.length; n++) {
     var it = items[n], ta = null;
     if (it.idx !== '' && it.idx != null) {
+      // the applet iframe can be replaced under us: resolve its document again for every row
+      if (!d || !d.querySelector) { var again = applet(); d = again ? again.d : document; }
       try { ta = d.querySelector('#pw-segments [data-seg-row][data-idx="' + it.idx + '"] textarea[data-field="text"]'); } catch (e) {}
+      if (!ta) { var again2 = applet(); if (again2) { d = again2.d; try { ta = d.querySelector('#pw-segments [data-seg-row][data-idx="' + it.idx + '"] textarea[data-field="text"]'); } catch (e) {} } }
       if (ta) {
         if (String(ta.value == null ? '' : ta.value) !== it.before) { out.gone++; continue; }
         setNative(ta, it.after);
@@ -1013,7 +1099,7 @@ async function pwtWriteFn(a) {
   // Maven commits on a 400ms debounce: read the same boxes back after it has had time to run
   await sleep(500);
   for (var k = 0; k < keep.length; k++) {
-    if (String(keep[k].el.value == null ? '' : keep[k].el.value) === keep[k].after) out.wrote++;
+    if (val(keep[k].el) === keep[k].after) out.wrote++;
     else out.putBack++;
   }
   return out;
@@ -1032,8 +1118,15 @@ function pwtSavingFn() {
     try {
       var els = d.querySelectorAll('[role="alert"], [class*="banner"], [class*="warn"], [class*="save"], [class*="status"], [class*="toast"]');
       for (var i = 0; i < els.length; i++) {
-        var t = String(els[i].textContent || '');
-        if (/not saving|are not saving|failed to save|could not save/i.test(t)) return t.replace(/\s+/g, ' ').slice(0, 90);
+        var el = els[i], t = String(el.textContent || '');
+        if (!/not saving|are not saving|failed to save|could not save/i.test(t)) continue;
+        // Maven keeps a hidden copy of that banner in the DOM: only a visible one is a real failure
+        try {
+          var cs = (d.defaultView || window).getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+          if (!el.getClientRects || !el.getClientRects().length) continue;
+        } catch (e) {}
+        return t.replace(/\s+/g, ' ').slice(0, 90);
       }
     } catch (e) {}
     return '';
@@ -1069,6 +1162,21 @@ async function pwtOneFrame(tabId, frameId, fn, arg) {
   return (res && res[0] && res[0].result) || {};
 }
 function pwtSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// the editor iframe can arrive a couple of seconds after the page does: look again before saying nothing
+async function pwtScanWithRetry(tabId) {
+  var all = [], frames = [], tries = 0;
+  while (tries < 4) {
+    tries++;
+    all = await pwtAllFrames(tabId, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
+    frames = pwtOwnFrames(all);
+    var n = 0;
+    frames.forEach(function (r) { n += ((r && r.result && r.result.segs) || []).length; });
+    if (n) return { all: all, frames: frames, tries: tries };
+    if (tries < 4) await pwtSleep(800);
+  }
+  return { all: all, frames: frames, tries: tries };
+}
 
 // only the frame that OWNS the editor does the work: the one whose own document has #pw-segments, or,
 // when no frame owns it, the one that reaches into the srcdoc iframe
@@ -1131,8 +1239,8 @@ function pwtNoBoxLine(frames) {
       tabId = tab.id;
       var repl = (typeof window.pwtReplaceWord === 'function') ? window.pwtReplaceWord : null;
       if (!repl) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; return; }
-      var all = await pwtAllFrames(tabId, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
-      var frames = pwtOwnFrames(all);
+      var scanRes = await pwtScanWithRetry(tabId);
+      var all = scanRes.all, frames = scanRes.frames;
       var plan = [], found = 0, shape = '', mode = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
@@ -1148,7 +1256,7 @@ function pwtNoBoxLine(frames) {
         });
         if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
-      if (!found) { msg.textContent = pwtNoBoxLine(all); msg.className = 'note err'; return; }
+      if (!found) { msg.textContent = pwtNoBoxLine(all) + ' · looked ' + scanRes.tries + 'x'; msg.className = 'note err'; return; }
       last = []; undoB.disabled = true;
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tabId, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
@@ -1218,8 +1326,8 @@ function pwtNoBoxLine(frames) {
       if (!fx) { if (msg) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var rules = Array.isArray(st.pwtRules) ? st.pwtRules : [];
-      var all = await pwtAllFrames(tab.id, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
-      var frames = pwtOwnFrames(all);
+      var scanRes = await pwtScanWithRetry(tab.id);
+      var all = scanRes.all, frames = scanRes.frames;
       var plan = [], found = 0, skipped = [], shape = '', mode = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
@@ -1240,7 +1348,7 @@ function pwtNoBoxLine(frames) {
         });
         if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
-      if (!found) { if (msg) { msg.textContent = pwtNoBoxLine(all); msg.className = 'note err'; } return; }
+      if (!found) { if (msg) { msg.textContent = pwtNoBoxLine(all) + ' · looked ' + scanRes.tries + 'x'; msg.className = 'note err'; } return; }
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tab.id, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
       }

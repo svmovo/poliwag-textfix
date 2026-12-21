@@ -49,6 +49,11 @@ const r=[
   ['بندوة','دوة','دوت',false,'بندوة',0],
   ['مودة دوة','ودة','ودةX',false,'مودة دوة',0],
   ['وبالدوة وبالبيت','دوة','دوت',false,'وبالدوت وبالبيت',1],
+  ['د\u0640وة هنا','دوة','دوت',false,'دوت هنا',1],
+  ['دوة هنا','دَوّة','دوت',false,'دوت هنا',1],
+  ['«دوة» (دوة) دوة,','دوة','دوت',false,'«دوت» (دوت) دوت,',3],
+  ['دوة2 ودوة_ك','دوة','دوت',false,'دوة2 ودوة_ك',0],
+  ['\u00abدوة\u00bb دوة!','دوة','دوت',false,'\u00abدوت\u00bb دوت!',2],
 ];
 let rbad=0;
 for(const [i,f,t,ins,e,n] of r){const o=pwtReplaceWord(i,f,t,ins);if(o.text!==e||o.n!==n){rbad++;console.log('FAIL replace',i,f,'=>',JSON.stringify(o),'expected',e,n)}}
@@ -69,9 +74,14 @@ chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in 
 chk(/clickOn\(el, false\)/.test(pop) && /dblclick/.test(pop),'the write path does not click the segment into edit mode');
 chk(/pwtShape\(/.test(pop) && /nearest: /.test(pop),'the panel line does not print the shape it writes into');
 chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
-chk(man.version==='1.19.27','manifest version is '+man.version);
+chk(man.version==='1.19.28','manifest version is '+man.version);
 chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true && s.match_origin_as_fallback===true),'fix.js is not injected into blank/srcdoc frames');
 chk(man.content_scripts.some(s=>s.js.indexOf('maint.js')>=0 && s.match_origin_as_fallback===true),'maint.js is not injected into srcdoc frames');
 chk(/pw-segments \[data-seg-row\]\[data-idx/.test(pop),'the write path does not use the #pw-segments rows');
 chk(/dispatchEvent\(new w\.Event\('input'/.test(pop)||/fire\(el, 'input'\)/.test(pop),'the write path does not fire input');
+// every helper an injected function uses must be declared inside it (executeScript carries only the function)
+chk((pop.match(/function pwtShape\(el\)/g)||[]).length===2,'pwtShape is not declared inside both injected functions');
+chk(!/^function pwtShape/m.test(pop),'pwtShape still exists at top level');
+chk(/getClientRects/.test(pop),'the not-saving banner check does not skip hidden elements');
+chk(/looked ' \+ scanRes\.tries/.test(pop),'the nothing-found line does not say how many scans ran');
 console.log(sbad?'static failures '+sbad:'static all pass');

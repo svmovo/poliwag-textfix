@@ -225,3 +225,11 @@ The editor is inside an about:srcdoc iframe, so the panel now works there direct
 Long runs keep the applet awake: a USER_ACTIVITY message is posted to the parent every 20 seconds while Replace or Fix All is working, because Maven's idle timer only counts the applet's own activity. If Maven shows its «Edits are not saving…» banner, the panel line says so instead of claiming the change landed.
 
 The click-into-edit-mode path stays as the fallback for a page shape that has no #pw-segments. By svmovo
+
+## v1.19.28
+
+Replace and Fix All work on the live unit now. The cause of every failure since v1.19.25 was that the injected page function called a helper that only exists in the panel: chrome.scripting carries the function itself and nothing around it, so every frame threw «pwtShape is not defined» before it read a single segment, and both buttons died in their own error handler. The helper is declared inside each injected function now, and every injected function in the file was checked the same way, so nothing outside it is referenced.
+
+Two smaller things in the same build: Maven keeps a hidden copy of its «Edits are not saving…» banner in the page, so only a banner the user can actually see counts as a failed write; and when nothing is found the panel says how many times it looked, because the editor iframe can arrive a couple of seconds after the page.
+
+Topics: three is the floor now. When the AI returns one or two, the panel asks it once more for one close topic from the 68 that is not already chosen, and if it still returns nothing it takes the official name the unit's own words point at most and fills the description with the unit's own sentences, quoted. By svmovo

@@ -217,3 +217,11 @@ The two checkboxes under Replace are gone. Every replace is one standalone word,
 Replace no longer looks for a text box. The panel finds the element that holds each segment's text, clicks it the way a person does to put the page into its own edit mode, and writes into whatever becomes editable: the element itself if the click makes it editable, a contenteditable that appears on the click, a role=textbox, a field created on demand, or a field inside a shadow root. A double click is tried when one click does nothing. It never writes into an element that does not hold exactly that segment's old text, and it reads the text back afterwards.
 
 The panel line now always names the shape of the thing it wrote into - tag, class list and whether it is contenteditable - and when it finds nothing it prints the counts (segment rows, text holders, textareas, inputs, contenteditables) and the nearest elements it did see, so a screenshot says exactly what the page looks like. By svmovo
+
+## v1.19.27
+
+The editor is inside an about:srcdoc iframe, so the panel now works there directly. It finds the frame that owns #pw-segments, reads every segment row's textarea[data-field="text"] by its data-idx, and writes through the page's own API: the value goes in through the prototype setter and an input event is fired, which is what Maven's delegated handler listens for (handleSegmentInput -> commit -> STATE_UPDATE). change is fired too. It then reads the same boxes back after Maven's 400ms commit debounce, so a value the page puts back is reported as put back, not as a success. fix.js, bridge.js and maint.js are now injected into srcdoc frames directly (match_about_blank plus match_origin_as_fallback).
+
+Long runs keep the applet awake: a USER_ACTIVITY message is posted to the parent every 20 seconds while Replace or Fix All is working, because Maven's idle timer only counts the applet's own activity. If Maven shows its «Edits are not saving…» banner, the panel line says so instead of claiming the change landed.
+
+The click-into-edit-mode path stays as the fallback for a page shape that has no #pw-segments. By svmovo

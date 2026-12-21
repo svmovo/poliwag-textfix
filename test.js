@@ -69,6 +69,9 @@ chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in 
 chk(/clickOn\(el, false\)/.test(pop) && /dblclick/.test(pop),'the write path does not click the segment into edit mode');
 chk(/pwtShape\(/.test(pop) && /nearest: /.test(pop),'the panel line does not print the shape it writes into');
 chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
-chk(man.version==='1.19.26','manifest version is '+man.version);
-chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true),'fix.js is not injected into blank frames');
+chk(man.version==='1.19.27','manifest version is '+man.version);
+chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true && s.match_origin_as_fallback===true),'fix.js is not injected into blank/srcdoc frames');
+chk(man.content_scripts.some(s=>s.js.indexOf('maint.js')>=0 && s.match_origin_as_fallback===true),'maint.js is not injected into srcdoc frames');
+chk(/pw-segments \[data-seg-row\]\[data-idx/.test(pop),'the write path does not use the #pw-segments rows');
+chk(/dispatchEvent\(new w\.Event\('input'/.test(pop)||/fire\(el, 'input'\)/.test(pop),'the write path does not fire input');
 console.log(sbad?'static failures '+sbad:'static all pass');

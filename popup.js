@@ -803,11 +803,11 @@ async function pwtRunAllFrames(tabId, kind) {
 })();
 
 // ---- the segment write path, shared by Replace and Fix All (By svmovo, Dec 21)
-// The page does not expose a function for this and its segment text is not always a plain form field, so
-// this finds the element that holds each segment's text, clicks it the way a person does to put the page
-// into its own edit mode, and writes into whatever becomes editable - the element itself, a contenteditable
-// that appears on the click, a role=textbox, or a field inside a shadow root. Nothing is written into an
-// element that does not hold exactly the segment's old text.
+// Maven's editor lives in an about:srcdoc iframe: #pw-segments holds every segment row at once and each
+// row's text is a plain textarea[data-field="text"]. The page listens for a delegated input event on
+// #pw-segments (handleSegmentInput -> updateSegmentField -> commit -> 400ms debounce -> STATE_UPDATE),
+// so the input event IS the API: set the value through the prototype setter and fire input. If the
+// #pw-segments editor is not there, the older click-into-edit-mode path is used instead.
 var PWT_TEXT_SEL = '[data-field="text"], .pw-seg-text, [role="textbox"], textarea, input[type="text"], input:not([type]), [contenteditable=""], [contenteditable="true"]';
 var PWT_ROW_SEL = 'tr[data-idx], [data-seg-row], tr.pw-seg, li.pw-seg, .pw-seg, [class*="pw-seg-row"], [class*="seg-row"]';
 
@@ -820,6 +820,18 @@ function pwtShape(el) {
 
 // everything the page shows about where the text lives, so the panel line can name it
 function pwtScanFn(a) {
+  function applet() {
+    try { if (document.querySelector('#pw-segments textarea[data-field="text"]')) return { d: document, own: true }; } catch (e) {}
+    try {
+      var fs = document.querySelectorAll('iframe');
+      for (var i = 0; i < fs.length; i++) {
+        var d = null;
+        try { d = fs[i].contentDocument; } catch (e) { d = null; }
+        if (d && d.querySelector && d.querySelector('#pw-segments textarea[data-field="text"]')) return { d: d, own: false };
+      }
+    } catch (e) {}
+    return null;
+  }
   function roots() {
     var out = [document];
     (function walk(r) {
@@ -830,9 +842,7 @@ function pwtScanFn(a) {
   }
   function qsa(sel) {
     var out = [];
-    roots().forEach(function (r) {
-      [].forEach.call(r.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); });
-    });
+    roots().forEach(function (r) { [].forEach.call(r.querySelectorAll(sel), function (e) { if (out.indexOf(e) < 0) out.push(e); }); });
     return out;
   }
   function val(el) {
@@ -841,24 +851,37 @@ function pwtScanFn(a) {
     if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
     return String(el.innerText || el.textContent || '');
   }
-  var rows = qsa(a.rowSel), segs = [], seen = [];
-  rows.forEach(function (r) {
-    var holders = [].slice.call(r.querySelectorAll(a.textSel)).filter(function (e) { return val(e).trim(); });
-    var holder = holders[0] || null;
-    if (holder) { if (seen.indexOf(holder) >= 0) return; seen.push(holder); segs.push({ el: holder, v: val(holder) }); return; }
-    var t = String(r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
-    // a row with no text holder is only a segment if its own text reads like words, never a bare index
-    if (t && t.length > 1 && t.length < 400 && /[\u0621-\u064AA-Za-z]/.test(t)) { if (seen.indexOf(r) >= 0) return; seen.push(r); segs.push({ el: r, v: t }); }
-  });
-  if (!segs.length) qsa(a.textSel).forEach(function (e) { var v = val(e); if (!v.trim()) return; if (seen.indexOf(e) >= 0) return; seen.push(e); segs.push({ el: e, v: v }); });
-  segs.forEach(function (s, i) { try { s.el.setAttribute('data-pwtf-id', String(i)); } catch (e) {} });
+  var found = applet(), segs = [], mode = 'none';
+  if (found) {
+    mode = found.own ? 'page' : 'srcdoc';
+    var rows = found.d.querySelectorAll('#pw-segments [data-seg-row][data-idx]');
+    if (!rows.length) rows = found.d.querySelectorAll('#pw-segments [data-seg-row]');
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], ta = r.querySelector('textarea[data-field="text"]') || r.querySelector('textarea');
+      if (!ta) continue;
+      segs.push({ i: segs.length, idx: String(r.getAttribute('data-idx') == null ? '' : r.getAttribute('data-idx')), v: String(ta.value || ''), shape: pwtShape(ta), own: found.own ? 1 : 0 });
+    }
+  }
+  if (!segs.length) {
+    // older shape of the page: find the element that holds the text and click it into edit mode later
+    var rows2 = qsa(a.rowSel), seen = [];
+    rows2.forEach(function (r) {
+      var holders = [].slice.call(r.querySelectorAll(a.textSel)).filter(function (e) { return val(e).trim(); });
+      var holder = holders[0] || null;
+      if (holder) { if (seen.indexOf(holder) >= 0) return; seen.push(holder); segs.push({ el: holder, v: val(holder) }); return; }
+      var t = String(r.innerText || r.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t && t.length > 1 && t.length < 400 && /[\u0621-\u064AA-Za-z]/.test(t)) { if (seen.indexOf(r) >= 0) return; seen.push(r); segs.push({ el: r, v: t }); }
+    });
+    if (!segs.length) qsa(a.textSel).forEach(function (e) { var v = val(e); if (!v.trim() || seen.indexOf(e) >= 0) return; seen.push(e); segs.push({ el: e, v: v }); });
+    segs.forEach(function (s, i) { try { s.el.setAttribute('data-pwtf-id', String(i)); } catch (e) {} });
+    segs = segs.map(function (s, i) { return { i: i, idx: '', v: s.v, shape: pwtShape(s.el), own: 1 }; });
+  }
   var near = qsa('[class*="seg"]').slice(0, 4).map(pwtShape);
   return {
-    segs: segs.map(function (s, i) { return { i: i, v: s.v, shape: pwtShape(s.el), ce: (s.el.isContentEditable || (s.el.getAttribute && s.el.getAttribute('contenteditable') !== null)) ? 1 : 0, role: (s.el.getAttribute && s.el.getAttribute('role')) || '' }; }),
+    segs: segs, mode: mode,
     diag: {
-      where: String(location.href || '').slice(0, 70),
-      rows: rows.length,
-      segs: segs.length,
+      where: String(location.href || '').slice(0, 70), mode: mode,
+      rows: segs.length,
       textareas: document.querySelectorAll('textarea').length,
       inputs: document.querySelectorAll('input').length,
       editables: document.querySelectorAll('[contenteditable=""], [contenteditable="true"]').length,
@@ -869,6 +892,18 @@ function pwtScanFn(a) {
 
 async function pwtWriteFn(a) {
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function applet() {
+    try { if (document.querySelector('#pw-segments textarea[data-field="text"]')) return { d: document, own: true }; } catch (e) {}
+    try {
+      var fs = document.querySelectorAll('iframe');
+      for (var i = 0; i < fs.length; i++) {
+        var d = null;
+        try { d = fs[i].contentDocument; } catch (e) { d = null; }
+        if (d && d.querySelector && d.querySelector('#pw-segments textarea[data-field="text"]')) return { d: d, own: false };
+      }
+    } catch (e) {}
+    return null;
+  }
   function roots() {
     var out = [document];
     (function walk(r) {
@@ -890,12 +925,21 @@ async function pwtWriteFn(a) {
   }
   function isEd(el) {
     if (!el || !el.tagName) return false;
-    var t = el.tagName;
-    if (t === 'TEXTAREA') return true;
-    if (t === 'INPUT') return !/^(button|checkbox|radio|range|submit|reset|image|file|color|hidden)$/i.test(el.type || 'text');
+    if (el.tagName === 'TEXTAREA') return true;
+    if (el.tagName === 'INPUT') return !/^(button|checkbox|radio|range|submit|reset|image|file|color|hidden)$/i.test(el.type || 'text');
     return ceOf(el);
   }
   function fire(el, tp) { try { el.dispatchEvent(new (el.ownerDocument.defaultView || window).Event(tp, { bubbles: true })); } catch (e) {} }
+  function setNative(el, text) {
+    var w = el.ownerDocument.defaultView || window;
+    try {
+      if (el.tagName === 'TEXTAREA') Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, text);
+      else if (el.tagName === 'INPUT') Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, text);
+      else el.textContent = text;
+    } catch (e) { try { el.value = text; } catch (e2) { el.textContent = text; } }
+    fire(el, 'input');
+    fire(el, 'change');
+  }
   function clickOn(el, dbl) {
     var w = el.ownerDocument.defaultView || window, r = el.getBoundingClientRect();
     var o = { bubbles: true, cancelable: true, view: w, button: 0, buttons: 1, clientX: r.left + Math.min(r.width / 2, 40), clientY: r.top + Math.min(r.height / 2, 8) };
@@ -906,36 +950,36 @@ async function pwtWriteFn(a) {
     try { el.focus(); } catch (e) {}
   }
   function put(el, text) {
-    var k = el.tagName === 'TEXTAREA' ? 'textarea' : el.tagName === 'INPUT' ? 'input' : 'contenteditable';
-    var w = el.ownerDocument.defaultView || window;
     try { el.focus(); } catch (e) {}
-    try {
-      if (k === 'contenteditable') {
-        var rg = el.ownerDocument.createRange();
+    if (el.tagName !== 'TEXTAREA' && el.tagName !== 'INPUT') {
+      try {
+        var w = el.ownerDocument.defaultView || window, rg = el.ownerDocument.createRange();
         rg.selectNodeContents(el);
         var ss = w.getSelection ? w.getSelection() : null;
         if (ss) { ss.removeAllRanges(); ss.addRange(rg); }
-      } else {
-        try { el.setSelectionRange(0, String(el.value || '').length); } catch (e) {}
-      }
-      el.ownerDocument.execCommand('insertText', false, text);
-    } catch (e) {}
-    if (val(el) !== text) {
-      try {
-        if (k === 'textarea') Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, text);
-        else if (k === 'input') Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, text);
-        else el.textContent = text;
+        el.ownerDocument.execCommand('insertText', false, text);
       } catch (e) {}
     }
-    fire(el, 'input');
-    fire(el, 'change');
-    try { el.blur(); } catch (e) {}
+    if (val(el) !== text) setNative(el, text);
     return val(el) === text;
   }
-  var out = { wrote: 0, putBack: 0, gone: 0, shapes: [] };
-  var items = a.items || [];
+  var found = applet(), d = found ? found.d : document;
+  var out = { wrote: 0, putBack: 0, gone: 0, shapes: [], mode: found ? (found.own ? 'page' : 'srcdoc') : 'none' };
+  var keep = [], items = a.items || [];
   for (var n = 0; n < items.length; n++) {
-    var it = items[n], el = document.querySelector('[data-pwtf-id="' + it.i + '"]');
+    var it = items[n], ta = null;
+    if (it.idx !== '' && it.idx != null) {
+      try { ta = d.querySelector('#pw-segments [data-seg-row][data-idx="' + it.idx + '"] textarea[data-field="text"]'); } catch (e) {}
+      if (ta) {
+        if (String(ta.value == null ? '' : ta.value) !== it.before) { out.gone++; continue; }
+        setNative(ta, it.after);
+        if (out.shapes.indexOf('textarea.pw-seg-text') < 0) out.shapes.push('textarea.pw-seg-text');
+        keep.push({ el: ta, after: it.after });
+        continue;
+      }
+    }
+    // older shape of the page: click the text element into edit mode, then write into what becomes editable
+    var el = document.querySelector('[data-pwtf-id="' + it.i + '"]');
     if (!el || val(el) !== it.before) {
       var alt = qsa(a.textSel).filter(function (e) { return isEd(e) && val(e) === it.before; })[0];
       if (alt) el = alt;
@@ -961,28 +1005,52 @@ async function pwtWriteFn(a) {
       }
     }
     if (!target) { out.gone++; continue; }
-    var ok = put(target, it.after);
-    if (out.shapes.indexOf(pwtShape(target)) < 0) out.shapes.push(pwtShape(target));
-    if (ok) out.wrote++; else out.putBack++;
+    put(target, it.after);
+    var sh = pwtShape(target);
+    if (out.shapes.indexOf(sh) < 0 && out.shapes.length < 3) out.shapes.push(sh);
+    keep.push({ el: target, after: it.after });
+  }
+  // Maven commits on a 400ms debounce: read the same boxes back after it has had time to run
+  await sleep(500);
+  for (var k = 0; k < keep.length; k++) {
+    if (String(keep[k].el.value == null ? '' : keep[k].el.value) === keep[k].after) out.wrote++;
+    else out.putBack++;
   }
   return out;
 }
 
-// read the boxes back after the page has had a moment to re-render
-function pwtVerifyFn(list) {
-  var ok = 0, reverted = 0, gone = 0;
-  function ceOf(el) { var v = el.getAttribute && el.getAttribute('contenteditable'); return v === '' || v === 'true' || el.isContentEditable; }
-  function val(el) {
-    if (ceOf(el)) return String(el.innerText || el.textContent || '');
-    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return String(el.value == null ? '' : el.value);
-    return String(el.innerText || el.textContent || '');
+// keep Maven's 120s idle timer from firing during a long run: it only counts the applet's own activity
+function pwtKeepAliveFn() {
+  try { window.parent.postMessage({ type: 'USER_ACTIVITY' }, '*'); } catch (e) {}
+  try { if (window.top && window.top !== window) window.top.postMessage({ type: 'USER_ACTIVITY' }, '*'); } catch (e) {}
+  return true;
+}
+
+// is Maven showing its «Edits are not saving…» banner? then the commit did not land
+function pwtSavingFn() {
+  function hit(d) {
+    try {
+      var els = d.querySelectorAll('[role="alert"], [class*="banner"], [class*="warn"], [class*="save"], [class*="status"], [class*="toast"]');
+      for (var i = 0; i < els.length; i++) {
+        var t = String(els[i].textContent || '');
+        if (/not saving|are not saving|failed to save|could not save/i.test(t)) return t.replace(/\s+/g, ' ').slice(0, 90);
+      }
+    } catch (e) {}
+    return '';
   }
-  for (var n = 0; n < list.length; n++) {
-    var el = document.querySelector('[data-pwtf-id="' + list[n].i + '"]');
-    if (!el) { gone++; continue; }
-    if (val(el) === list[n].after) ok++; else reverted++;
-  }
-  return { ok: ok, reverted: reverted, gone: gone };
+  var s = hit(document);
+  if (s) return s;
+  try {
+    var fs = document.querySelectorAll('iframe');
+    for (var i = 0; i < fs.length; i++) {
+      var d = null;
+      try { d = fs[i].contentDocument; } catch (e) { d = null; }
+      if (!d) continue;
+      var t = hit(d);
+      if (t) return t;
+    }
+  } catch (e) {}
+  return '';
 }
 
 function pwtCleanFn() {
@@ -1002,18 +1070,26 @@ async function pwtOneFrame(tabId, frameId, fn, arg) {
 }
 function pwtSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+// only the frame that OWNS the editor does the work: the one whose own document has #pw-segments, or,
+// when no frame owns it, the one that reaches into the srcdoc iframe
+function pwtOwnFrames(frames) {
+  var own = (frames || []).filter(function (r) { return r && r.result && (r.result.segs || []).some(function (s) { return s.own; }); });
+  return own.length ? own : (frames || []).filter(function (r) { return r && r.result && (r.result.segs || []).length; });
+}
+
 // what the panel says when it found nothing to write into: the counts and the shape of the nearest things
 function pwtNoBoxLine(frames) {
-  var rows = 0, segs = 0, ta = 0, inp = 0, ce = 0, near = [], where = '', n = 0;
+  var rows = 0, ta = 0, inp = 0, ce = 0, near = [], where = '', mode = '', n = 0;
   (frames || []).forEach(function (r) {
     var d = r && r.result && r.result.diag;
     if (!d) return;
     n++;
-    rows += d.rows || 0; segs += d.segs || 0; ta += d.textareas || 0; inp += d.inputs || 0; ce += d.editables || 0;
+    rows += d.rows || 0; ta += d.textareas || 0; inp += d.inputs || 0; ce += d.editables || 0;
     if (!where && d.where) where = d.where;
+    if (!mode && d.mode) mode = d.mode;
     (d.near || []).forEach(function (x) { if (near.indexOf(x) < 0 && near.length < 4) near.push(x); });
   });
-  return 'Nothing to write into. No segment row and no text box: ' + rows + ' row(s), ' + segs + ' text holder(s), ' + ta + ' textarea, ' + inp + ' input, ' + ce + ' contenteditable in ' + n + ' frame(s)'
+  return 'Nothing to write into. ' + rows + ' segment row(s), ' + ta + ' textarea, ' + inp + ' input, ' + ce + ' contenteditable in ' + n + ' frame(s), editor ' + (mode || 'not found')
     + (near.length ? ' · nearest: ' + near.join(' , ') : '') + (where ? ' · ' + where : '');
 }
 
@@ -1022,7 +1098,21 @@ function pwtNoBoxLine(frames) {
   var oldI = document.getElementById('repold'), newI = document.getElementById('repnew'),
       go = document.getElementById('repgo'), undoB = document.getElementById('repundo'), msg = document.getElementById('repmsg');
   if (!oldI || !go) return;
-  var last = [], tabId = null, armed = '';
+  var last = [], tabId = null, armed = '', ka = null;
+
+  async function saving(tabId) {
+    try {
+      var res = await pwtAllFrames(tabId, pwtSavingFn, null);
+      for (var i = 0; i < (res || []).length; i++) { var r = res[i] && res[i].result; if (r) return String(r); }
+    } catch (e) {}
+    return '';
+  }
+  function keepAlive(tabId) {
+    if (ka) clearInterval(ka);
+    ka = setInterval(function () { try { chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: pwtKeepAliveFn }); } catch (e) {} }, 20000);
+    return ka;
+  }
+  function stopKeep() { if (ka) { clearInterval(ka); ka = null; } }
 
   go.onclick = async function () {
     var from = String(oldI.value || ''), to = String(newI.value || '');
@@ -1041,22 +1131,24 @@ function pwtNoBoxLine(frames) {
       tabId = tab.id;
       var repl = (typeof window.pwtReplaceWord === 'function') ? window.pwtReplaceWord : null;
       if (!repl) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; return; }
-      var frames = await pwtAllFrames(tabId, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
-      var plan = [], found = 0, shape = '';
+      var all = await pwtAllFrames(tabId, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
+      var frames = pwtOwnFrames(all);
+      var plan = [], found = 0, shape = '', mode = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
         found += segs.length;
+        if (!mode && r.result.mode) mode = r.result.mode;
         var items = [];
         segs.forEach(function (s) {
           if (!s.v) return;
           if (!shape && s.shape) shape = s.shape;
           var o = repl(s.v, from, to, false);   // one standalone word only, never inside another word
           if (!o || !o.n || o.text === s.v) return;
-          items.push({ i: s.i, before: s.v, after: o.text, n: o.n });
+          items.push({ i: s.i, idx: s.idx, before: s.v, after: o.text, n: o.n });
         });
         if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
-      if (!found) { msg.textContent = pwtNoBoxLine(frames); msg.className = 'note err'; return; }
+      if (!found) { msg.textContent = pwtNoBoxLine(all); msg.className = 'note err'; return; }
       last = []; undoB.disabled = true;
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tabId, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
@@ -1065,6 +1157,7 @@ function pwtNoBoxLine(frames) {
         return;
       }
       var total = 0, hits = 0, putBack = 0, gone = 0, shapes = [];
+      keepAlive(tabId);
       for (var k = 0; k < plan.length; k++) {
         var wr = await pwtOneFrame(tabId, plan[k].frameId, pwtWriteFn, { items: plan[k].items, textSel: PWT_TEXT_SEL });
         putBack += wr.putBack || 0; gone += wr.gone || 0;
@@ -1073,13 +1166,9 @@ function pwtNoBoxLine(frames) {
         plan[k].items.forEach(function (x) { hits += x.n || 0; });
         last.push({ frameId: plan[k].frameId, changed: plan[k].items });
       }
-      await pwtSleep(260);
-      var back = 0;
-      for (var v = 0; v < last.length; v++) {
-        var chk = await pwtOneFrame(tabId, last[v].frameId, pwtVerifyFn, last[v].changed);
-        back += chk.reverted || 0;
-      }
+      stopKeep();
       undoB.disabled = !last.length;
+      var saveMsg = await saving(tabId);
       try {
         var st = await chrome.storage.local.get({ pwtRules: [] });
         var list = Array.isArray(st.pwtRules) ? st.pwtRules.slice() : [];
@@ -1088,12 +1177,13 @@ function pwtNoBoxLine(frames) {
           await chrome.storage.local.set({ pwtRules: list });
         }
       } catch (e) {}
-      msg.className = 'note ok';
-      msg.textContent = 'Replaced «' + from + '» with «' + to + '» in ' + total + ' segments, ' + hits + ' places · saved in My edits'
-        + (shapes.length ? ' · wrote into ' + shapes.join(' , ') : '');
-      if (back) msg.textContent += ' · ' + back + ' the page put back';
+      msg.className = 'note ' + (saveMsg ? 'err' : 'ok');
+      msg.textContent = (saveMsg ? 'Wrote into ' + total + ' segments but Maven says «' + saveMsg + '», so it may not stick'
+        : 'Replaced «' + from + '» with «' + to + '» in ' + total + ' segments, ' + hits + ' places')
+        + ' · saved in My edits' + (shapes.length ? ' · wrote into ' + shapes.join(' , ') : '') + (mode === 'srcdoc' ? ' · srcdoc editor' : '');
+      if (putBack) msg.textContent += ' · ' + putBack + ' the page put back';
       if (gone) msg.textContent += ' · ' + gone + ' changed while the run was going, left alone';
-    } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
+    } catch (e) { stopKeep(); msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
   oldI.addEventListener('input', function () { armed = ''; });
   undoB.onclick = async function () {
@@ -1101,7 +1191,7 @@ function pwtNoBoxLine(frames) {
     var n = 0, skipped = 0;
     try {
       for (var k = 0; k < last.length; k++) {
-        var back = last[k].changed.map(function (c) { return { i: c.i, before: c.after, after: c.before, n: 0 }; });
+        var back = last[k].changed.map(function (c) { return { i: c.i, idx: c.idx, before: c.after, after: c.before, n: 0 }; });
         var r = await pwtOneFrame(tabId, last[k].frameId, pwtWriteFn, { items: back, textSel: PWT_TEXT_SEL });
         n += r.wrote || 0; skipped += r.gone || 0;
       }
@@ -1116,6 +1206,8 @@ function pwtNoBoxLine(frames) {
 (function () {
   var btn = document.getElementById('fixall'), msg = document.getElementById('fixmsg');
   if (!btn) return;
+  var ka = null;
+  function stopKeep() { if (ka) { clearInterval(ka); ka = null; } }
   btn.onclick = async function () {
     if (msg) { msg.textContent = "Working…"; msg.className = 'note'; }
     try {
@@ -1126,11 +1218,13 @@ function pwtNoBoxLine(frames) {
       if (!fx) { if (msg) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
       var rules = Array.isArray(st.pwtRules) ? st.pwtRules : [];
-      var frames = await pwtAllFrames(tab.id, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
-      var plan = [], found = 0, skipped = [], shape = '';
+      var all = await pwtAllFrames(tab.id, pwtScanFn, { rowSel: PWT_ROW_SEL, textSel: PWT_TEXT_SEL });
+      var frames = pwtOwnFrames(all);
+      var plan = [], found = 0, skipped = [], shape = '', mode = '';
       frames.forEach(function (r) {
         var segs = (r && r.result && r.result.segs) || [];
         found += segs.length;
+        if (!mode && r.result.mode) mode = r.result.mode;
         var items = [];
         segs.forEach(function (s) {
           if (!s.v) return;
@@ -1142,38 +1236,39 @@ function pwtNoBoxLine(frames) {
             out = rp ? rp(out, rule.from, rule.to || '', !!rule.inside).text : out.split(rule.from).join(rule.to || '');
           });
           if (!out || out === s.v) return;
-          items.push({ i: s.i, before: s.v, after: out, n: 0 });
+          items.push({ i: s.i, idx: s.idx, before: s.v, after: out, n: 0 });
         });
         if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
-      if (!found) { if (msg) { msg.textContent = pwtNoBoxLine(frames); msg.className = 'note err'; } return; }
+      if (!found) { if (msg) { msg.textContent = pwtNoBoxLine(all); msg.className = 'note err'; } return; }
       if (!plan.length) {
         for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tab.id, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
       }
-      var total = 0, putBack = 0, gone = 0, written = [], shapes = [];
+      var total = 0, putBack = 0, gone = 0, shapes = [];
+      ka = setInterval(function () { try { chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: pwtKeepAliveFn }); } catch (e) {} }, 20000);
       for (var k = 0; k < plan.length; k++) {
         var wr = await pwtOneFrame(tab.id, plan[k].frameId, pwtWriteFn, { items: plan[k].items, textSel: PWT_TEXT_SEL });
         putBack += wr.putBack || 0; gone += wr.gone || 0;
         (wr.shapes || []).forEach(function (x) { if (shapes.indexOf(x) < 0 && shapes.length < 3) shapes.push(x); });
         total += plan[k].items.length;
-        written.push({ frameId: plan[k].frameId, changed: plan[k].items });
       }
-      await pwtSleep(260);
-      var back = 0;
-      for (var v = 0; v < written.length; v++) {
-        var chk = await pwtOneFrame(tab.id, written[v].frameId, pwtVerifyFn, written[v].changed);
-        back += chk.reverted || 0;
-      }
+      stopKeep();
+      var saveMsg = '';
+      try {
+        var res = await pwtAllFrames(tab.id, pwtSavingFn, null);
+        for (var i = 0; i < (res || []).length; i++) { var rr = res[i] && res[i].result; if (rr) { saveMsg = String(rr); break; } }
+      } catch (e) {}
       if (msg) {
-        var line = total ? ("Fixed " + total + " segments") : ("No segment needed fixing · the text sits in " + (shape || 'an unnamed element'));
-        if (shapes.length && total) line += " · wrote into " + shapes.join(' , ');
+        var line = saveMsg ? ("Wrote into " + total + " segments but Maven says «" + saveMsg + "», so it may not stick")
+          : (total ? ("Fixed " + total + " segments") : ("No segment needed fixing · the text sits in " + (shape || 'an unnamed element')));
+        if (shapes.length && total && !saveMsg) line += " · wrote into " + shapes.join(' , ');
         if (skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
-        if (back) line += " · " + back + " the page put back";
+        if (putBack) line += " · " + putBack + " the page put back";
         if (gone) line += " · " + gone + " changed while the run was going, left alone";
         msg.textContent = line;
-        msg.className = 'note ' + (total ? 'ok' : '');
+        msg.className = 'note ' + (saveMsg ? 'err' : (total ? 'ok' : ''));
       }
-    } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
+    } catch (e) { stopKeep(); if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
 })();
 

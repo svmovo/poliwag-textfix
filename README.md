@@ -205,3 +205,9 @@ The arrow at the top right of the Maven page no longer slides left when the pane
 The arrow now closes the panel it opened. The cause was stacking: the panel was drawn after the arrow and covered it, so the same corner was no longer pressable once the panel was open. The arrow sits above the panel now, stays pinned in the top right corner, and shows a cross while the panel is open.
 
 An old copy of the page scripts left over from a previous version could keep drawing its own arrow with the old behaviour in a tab that was already open. Both the arrow and the floating card now remove any previous copy of themselves before drawing, so only one of each exists. By svmovo
+
+## v1.19.25
+
+Replace in the unit works on his live page now. The panel stopped asking the page for a function by name: it finds the segment's editable box in the frame that owns it, focuses it, puts the text in through the page's own editing pipeline and then through the value setter, and fires input and change, which is what a controlled editor watches. After the page re-renders it reads every box back, so a page that keeps its old text is counted and said out loud instead of being reported as a success. If there is no editable box anywhere, the panel line names exactly what it looked for and what the frame held, instead of a generic failure.
+
+The two checkboxes under Replace are gone. Every replace is one standalone word, never inside another word, and the pair is saved in My edits every time, so Fix All applies it to the next unit as well. By svmovo

@@ -33,3 +33,40 @@ const hz=fixText('سُؤَالٌ مَسْؤُول شَيْءٌ أَنَا إِن
 let bad=0;for(const [i,e] of c){const o=fixText(i);if(o!==e){bad++;console.log('FAIL',i,'=>',o,'expected',e)}}
 console.log(bad?'failures '+bad:'all pass');
 
+
+// ---- whole-word replace (v1.19.18): «دوة» must never touch «عمودية»
+const {pwtReplaceWord}=require('./fix.js');
+const r=[
+  ['عمودية والدوة دوة','دوة','دوت',false,'عمودية والدوت دوت',2],
+  ['عمودية','دية','ديت',false,'عمودية',0],
+  ['عمودية','دية','ديت',true,'عموديت',1],
+  ['دَوّة جميلة','دوة','دوت',false,'دوت جميلة',1],
+  ['المودة وده','ودة','ودةX',false,'المودة وده',0],
+  ['دوة','ة','ت',false,'دوة',0],
+  ['والدوة وبالدوة ودوة','دوة','دوت',false,'والدوت وبالدوت ودوت',3],
+  ['دوة، دوة. دوة','دوة','دوت',false,'دوت، دوت. دوت',3],
+  ['عمودية ودوة','دوة','دوت',true,'عمودية ودوت',1],
+  ['بندوة','دوة','دوت',false,'بندوة',0],
+  ['مودة دوة','ودة','ودةX',false,'مودة دوة',0],
+  ['وبالدوة وبالبيت','دوة','دوت',false,'وبالدوت وبالبيت',1],
+];
+let rbad=0;
+for(const [i,f,t,ins,e,n] of r){const o=pwtReplaceWord(i,f,t,ins);if(o.text!==e||o.n!==n){rbad++;console.log('FAIL replace',i,f,'=>',JSON.stringify(o),'expected',e,n)}}
+console.log(rbad?'replace failures '+rbad:'replace all pass');
+
+// ---- v1.19.25: Replace writes through the editor itself, and the two checkboxes are gone
+const fs=require('fs');
+const html=fs.readFileSync(__dirname+'/popup.html','utf8');
+const pop=fs.readFileSync(__dirname+'/popup.js','utf8');
+const man=JSON.parse(fs.readFileSync(__dirname+'/manifest.json','utf8'));
+let sbad=0;
+const chk=(ok,m)=>{ if(!ok){ sbad++; console.log('FAIL '+m); } };
+chk(!/repperm|repinside/.test(html),'popup.html still has the Replace checkboxes');
+chk(!/repperm|repinside/.test(pop),'popup.js still reads the Replace checkboxes');
+chk(/repl\(s\.v, from, to, false\)/.test(pop),'Replace is not whole-word only');
+chk(!/pwtEnsure\(tab\.id, 'fix'\)/.test(pop),'a fix path still waits for a page function');
+chk(/HTMLTextAreaElement\.prototype, 'value'/.test(pop),'no prototype setter in the write path');
+chk(html.indexOf('src="fix.js"')>=0 && html.indexOf('src="fix.js"')<html.indexOf('src="popup.js"'),'popup.html does not load fix.js before popup.js');
+chk(man.version==='1.19.25','manifest version is '+man.version);
+chk(man.content_scripts.some(s=>s.js.indexOf('fix.js')>=0 && s.match_about_blank===true),'fix.js is not injected into blank frames');
+console.log(sbad?'static failures '+sbad:'static all pass');

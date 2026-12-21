@@ -740,8 +740,6 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0];
       if (!tab) throw new Error("No tab");
-      var have = await pwtEnsure(tab.id, 'fix');
-      if (!have.ok) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; return; }
       var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: numFn, args: [w] });
       var rows = [];
       (res || []).forEach(function (r) { if (r && r.result) r.result.forEach(function (x) { rows.push(x); }); });
@@ -804,67 +802,144 @@ async function pwtRunAllFrames(tabId, kind) {
   };
 })();
 
-// ---- replace inside the unit: whole word only, one undo, and a review of every change (By svmovo, Dec 20)
+// ---- the segment write path, shared by Replace and Fix All (By svmovo, Dec 21)
+// Nothing here asks the page for a function by name. It finds the editable box that owns the text in the
+// frame that holds it, focuses it, puts the text in the way a person's typing does, and fires the input
+// and change events the page listens to. Then it reads the box back, so a page that puts its old text
+// back is counted instead of reported as a success.
+var PWT_SEG_SEL = 'textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"], input[data-field="text"], input.pw-seg-text, [contenteditable="true"][data-field="text"], [contenteditable=""][data-field="text"]';
+var PWT_SEG_SEL2 = 'tr.pw-seg textarea, [data-seg-row] textarea';
+
+function pwtKindOf(el) {
+  if (el.tagName === 'TEXTAREA') return 'textarea';
+  if (el.tagName === 'INPUT') return 'input';
+  var ce = el.getAttribute ? el.getAttribute('contenteditable') : null;
+  if (el.isContentEditable || ce === '' || ce === 'true') return 'contenteditable';
+  return 'other';
+}
+function pwtValueOf(el, k) {
+  return k === 'contenteditable' ? String(el.innerText || el.textContent || '') : String(el.value == null ? '' : el.value);
+}
+
+function pwtReadFn(a) {
+  var list = [].slice.call(document.querySelectorAll(a.sel));
+  if (!list.length) list = [].slice.call(document.querySelectorAll(a.sel2));
+  var diag = {
+    where: String(location.href || '').slice(0, 80),
+    editables: list.length,
+    textareas: document.querySelectorAll('textarea').length,
+    inputs: document.querySelectorAll('input').length,
+    edit: document.querySelectorAll('[contenteditable="true"], [contenteditable=""]').length
+  };
+  var segs = [];
+  for (var i = 0; i < list.length; i++) {
+    var el = list[i], k = pwtKindOf(el);
+    if (k === 'other') continue;
+    try { el.setAttribute('data-pwtf-id', String(i)); } catch (e) {}
+    segs.push({ i: i, k: k, v: pwtValueOf(el, k) });
+  }
+  return { segs: segs, diag: diag };
+}
+
+function pwtWriteFn(a) {
+  var list = a.items || [], out = { wrote: 0, putBack: 0, gone: 0, kinds: {} };
+  function val(el, k) { return pwtValueOf(el, k); }
+  function fire(el, w, tp) { try { el.dispatchEvent(new w.Event(tp, { bubbles: true })); } catch (e) {} }
+  var all = [].slice.call(document.querySelectorAll(a.sel));
+  if (!all.length) all = [].slice.call(document.querySelectorAll(a.sel2));
+  for (var n = 0; n < list.length; n++) {
+    var it = list[n], el = null;
+    try { el = document.querySelector('[data-pwtf-id="' + it.i + '"]'); } catch (e) {}
+    if (!el) el = all[it.i] || null;   // undo runs after the tags are gone: fall back to the same order
+    if (!el) { out.gone++; continue; }
+    var k = pwtKindOf(el);
+    if (k === 'other') { out.gone++; continue; }
+    out.kinds[k] = (out.kinds[k] || 0) + 1;
+    if (val(el, k) !== it.before) { out.gone++; continue; }  // it changed while the run was going
+    var w = el.ownerDocument.defaultView || window;
+    try { el.focus(); } catch (e) {}
+    // 1) the page's own editing pipeline, the same path a keystroke takes
+    try {
+      if (k === 'contenteditable') {
+        var rg = el.ownerDocument.createRange();
+        rg.selectNodeContents(el);
+        var ss = w.getSelection ? w.getSelection() : null;
+        if (ss) { ss.removeAllRanges(); ss.addRange(rg); }
+      } else {
+        try { el.setSelectionRange(0, String(el.value || '').length); } catch (e2) {}
+      }
+      el.ownerDocument.execCommand('insertText', false, it.after);
+    } catch (e3) {}
+    // 2) the prototype setter, which is what a controlled editor watches
+    if (val(el, k) !== it.after) {
+      try {
+        if (k === 'textarea') Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, it.after);
+        else if (k === 'input') Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, it.after);
+        else el.textContent = it.after;
+      } catch (e4) {}
+    }
+    fire(el, w, 'input');
+    fire(el, w, 'change');
+    try { el.blur(); } catch (e5) {}
+    if (val(el, k) === it.after) out.wrote++; else out.putBack++;
+  }
+  return out;
+}
+
+// drop every tag the read pass left on the page
+function pwtCleanFn() {
+  var all = document.querySelectorAll('[data-pwtf-id]');
+  for (var i = 0; i < all.length; i++) { try { all[i].removeAttribute('data-pwtf-id'); } catch (e) {} }
+  return all.length;
+}
+
+// read the boxes back after the page has had a moment to re-render, and drop the tag we left on them
+function pwtVerifyFn(list) {
+  var ok = 0, reverted = 0, gone = 0;
+  function val(el, k) { return pwtValueOf(el, k); }
+  for (var n = 0; n < list.length; n++) {
+    var el = document.querySelector('[data-pwtf-id="' + list[n].i + '"]');
+    if (!el) { gone++; continue; }
+    var k = pwtKindOf(el);
+    if (val(el, k) === list[n].after) ok++; else reverted++;
+  }
+  pwtCleanFn();
+  return { ok: ok, reverted: reverted, gone: gone };
+}
+
+// run one injected function in every frame, then keep only the frames that answered
+async function pwtAllFrames(tabId, fn, arg) {
+  var res = await chrome.scripting.executeScript({ target: { tabId: tabId, allFrames: true }, func: fn, args: [arg] });
+  return res || [];
+}
+async function pwtOneFrame(tabId, frameId, fn, arg) {
+  var res = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [frameId] }, func: fn, args: [arg] });
+  return (res && res[0] && res[0].result) || {};
+}
+function pwtSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// what the panel says when there is no editable box anywhere: exactly what was looked for and what was there
+function pwtNoBoxLine(frames) {
+  var ta = 0, inp = 0, ed = 0, where = '', n = 0;
+  (frames || []).forEach(function (r) {
+    var d = r && r.result && r.result.diag;
+    if (!d) return;
+    n++;
+    ta += d.textareas || 0; inp += d.inputs || 0; ed += d.edit || 0;
+    if (!where && d.where) where = d.where;
+  });
+  return 'No editable segment box found. Looked for textarea[data-field=text], textarea.pw-seg-text, textarea aria-label «Segment N text», contenteditable[data-field=text], then any textarea in tr.pw-seg. In ' + n + ' frame(s) it found ' + ta + ' textarea, ' + inp + ' input, ' + ed + ' contenteditable' + (where ? ' · first frame ' + where : '');
+}
+
+// ---- replace inside the unit: one standalone word at a time, one undo, and the pair saved as a rule (By svmovo, Dec 21)
 (function () {
   var oldI = document.getElementById('repold'), newI = document.getElementById('repnew'),
-      perm = document.getElementById('repperm'), insideI = document.getElementById('repinside'), go = document.getElementById('repgo'),
-      undoB = document.getElementById('repundo'), msg = document.getElementById('repmsg');
+      go = document.getElementById('repgo'), undoB = document.getElementById('repundo'), msg = document.getElementById('repmsg');
   if (!oldI || !go) return;
   var last = [], tabId = null, armed = '';
-  function segs() {
-    var out = [], list = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
-    for (var i = 0; i < list.length; i++) out.push(list[i]);
-    if (!out.length) {
-      var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea');
-      for (var j = 0; j < rows.length; j++) out.push(rows[j]);
-    }
-    return out;
-  }
-  function replFn(from, to, inside) {
-    if (typeof window.pwtReplaceWord !== 'function') return null;
-    function writeSeg(ta, newText) {
-      var w = ta.ownerDocument.defaultView || window;
-      try {
-        ta.focus();
-        ta.setSelectionRange(0, (ta.value || '').length);
-        var ok = ta.ownerDocument.execCommand('insertText', false, newText);
-        if (ok && ta.value === newText) { try { ta.blur(); } catch (x) {} return true; }
-      } catch (e) {}
-      try {
-        Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, newText);
-        ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-        ta.dispatchEvent(new w.Event('change', { bubbles: true }));
-      } catch (e2) {}
-      return ta.value === newText;
-    }
-    var all = segs(), changed = [], reverted = 0;
-    for (var i = 0; i < all.length; i++) {
-      var ta = all[i], v = ta.value || '';
-      if (!v) continue;
-      var r = window.pwtReplaceWord(v, from, to, !!inside);
-      if (!r || !r.n || r.text === v) continue;
-      var stuck = writeSeg(ta, r.text);
-      if (!stuck) reverted++;
-      changed.push({ i: i, before: v, after: r.text, n: r.n, stuck: stuck });
-    }
-    return { changed: changed, reverted: reverted };
-  }
-  function undoFn(changed) {
-    var all = segs(), n = 0, skipped = 0;
-    (changed || []).forEach(function (c) {
-      var ta = all[c.i];
-      if (!ta) { skipped++; return; }
-      if ((ta.value || '') !== c.after) { skipped++; return; }
-      var w = ta.ownerDocument.defaultView || window;
-      Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, c.before);
-      ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-      ta.dispatchEvent(new w.Event('change', { bubbles: true }));
-      n++;
-    });
-    return { n: n, skipped: skipped };
-  }
+
   go.onclick = async function () {
-    var from = String(oldI.value || ''), to = String(newI.value || ''), inside = !!(insideI && insideI.checked);
+    var from = String(oldI.value || ''), to = String(newI.value || '');
     if (!from) { msg.textContent = "Type the old word first"; msg.className = 'note err'; return; }
     if (from === to) { msg.textContent = "The old and the new word are the same"; msg.className = 'note err'; return; }
     if (from.length === 1 && armed !== from) {
@@ -878,37 +953,59 @@ async function pwtRunAllFrames(tabId, kind) {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
       tabId = tab.id;
-      var have = await pwtEnsure(tab.id, 'fix');
-      if (!have.ok) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; return; }
-      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: replFn, args: [from, to, inside] });
-      last = []; var total = 0, hits = 0, notLoaded = false, reverted = 0;
-      (res || []).forEach(function (r) {
-        if (!r) return;
-        if (r.result === null) { notLoaded = true; return; }
-        var out2 = r.result || {};
-        reverted += out2.reverted || 0;
-        if (out2.changed && out2.changed.length) {
-          var items = out2.changed;
-          last.push({ frameId: r.frameId, changed: items });
-          total += items.length;
-          items.forEach(function (x) { hits += x.n || 0; });
-        }
+      var repl = (typeof window.pwtReplaceWord === 'function') ? window.pwtReplaceWord : null;
+      if (!repl) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; return; }
+      var frames = await pwtAllFrames(tabId, pwtReadFn, { sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+      var plan = [], found = 0;
+      frames.forEach(function (r) {
+        var segs = (r && r.result && r.result.segs) || [];
+        found += segs.length;
+        var items = [];
+        segs.forEach(function (s) {
+          if (!s.v) return;
+          var o = repl(s.v, from, to, false);   // one standalone word only, never inside another word
+          if (!o || !o.n || o.text === s.v) return;
+          items.push({ i: s.i, before: s.v, after: o.text, n: o.n });
+        });
+        if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
-      if (notLoaded) { msg.textContent = "fix.js answered but pwtReplaceWord is missing in every frame. Press Activate at the top, then try again."; msg.className = 'note err'; return; }
+      if (!found) { msg.textContent = pwtNoBoxLine(frames); msg.className = 'note err'; return; }
+      last = []; undoB.disabled = true;
+      if (!plan.length) {
+        for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tabId, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
+        msg.textContent = 'No standalone «' + from + '» in this unit';
+        msg.className = 'note';
+        return;
+      }
+      var total = 0, hits = 0, putBack = 0, gone = 0;
+      for (var k = 0; k < plan.length; k++) {
+        var wr = await pwtOneFrame(tabId, plan[k].frameId, pwtWriteFn, { items: plan[k].items, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        putBack += wr.putBack || 0; gone += wr.gone || 0;
+        total += plan[k].items.length;
+        plan[k].items.forEach(function (x) { hits += x.n || 0; });
+        last.push({ frameId: plan[k].frameId, changed: plan[k].items });
+      }
+      // let the page re-render, then read every box back: what it kept and what it put back
+      await pwtSleep(260);
+      var back = 0;
+      for (var v = 0; v < last.length; v++) {
+        var chk = await pwtOneFrame(tabId, last[v].frameId, pwtVerifyFn, last[v].changed);
+        back += chk.reverted || 0;
+      }
       undoB.disabled = !last.length;
-      if (perm && perm.checked && total) {
+      // the pair is saved every time, so Fix All applies it to the next unit as well
+      try {
         var st = await chrome.storage.local.get({ pwtRules: [] });
         var list = Array.isArray(st.pwtRules) ? st.pwtRules.slice() : [];
-        if (!list.some(function (r) { return r && r.from === from && r.to === to && !!r.inside === inside; })) {
-          list.push({ from: from, to: to, inside: inside, allowSingle: false });
+        if (!list.some(function (r) { return r && r.from === from && r.to === to && !r.inside; })) {
+          list.push({ from: from, to: to, inside: false, allowSingle: false });
           await chrome.storage.local.set({ pwtRules: list });
         }
-      }
-      msg.className = 'note ' + (total ? 'ok' : '');
-      msg.textContent = total
-        ? ('Replaced "' + from + '" (' + from.length + (from.length === 1 ? ' character' : ' characters') + ') with "' + to + '" in ' + total + ' segments, ' + hits + ' places' + (perm && perm.checked ? ' · saved as a permanent rule' : '') + (inside ? ' · inside words too' : ''))
-        : ('No whole word "' + from + '" in this unit' + (inside ? '' : ' — tick «Replace inside words too» if you meant a part of a word'));
-      if (total && reverted) msg.textContent += ' · ' + reverted + ' segment(s) the page put back, so they did not change';
+      } catch (e) {}
+      msg.className = 'note ok';
+      msg.textContent = 'Replaced «' + from + '» with «' + to + '» in ' + total + ' segments, ' + hits + ' places · saved in My edits';
+      if (back) msg.textContent += ' · ' + back + ' the page put back';
+      if (gone) msg.textContent += ' · ' + gone + ' changed while the run was going, left alone';
     } catch (e) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; }
   };
   oldI.addEventListener('input', function () { armed = ''; });
@@ -917,8 +1014,9 @@ async function pwtRunAllFrames(tabId, kind) {
     var n = 0, skipped = 0;
     try {
       for (var k = 0; k < last.length; k++) {
-        var r = await chrome.scripting.executeScript({ target: { tabId: tabId, frameIds: [last[k].frameId] }, func: undoFn, args: [last[k].changed] });
-        (r || []).forEach(function (x) { if (x && x.result) { n += x.result.n || 0; skipped += x.result.skipped || 0; } });
+        var back = last[k].changed.map(function (c) { return { i: c.i, before: c.after, after: c.before, n: 0 }; });
+        var r = await pwtOneFrame(tabId, last[k].frameId, pwtWriteFn, { items: back, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        n += r.wrote || 0; skipped += r.gone || 0;
       }
       last = []; undoB.disabled = true;
       msg.textContent = "Restored " + n + " segments" + (skipped ? " · skipped " + skipped + " you edited since the run" : '');
@@ -927,79 +1025,63 @@ async function pwtRunAllFrames(tabId, kind) {
   };
 })();
 
-// ---- Fix All: the fixer plus the saved rules, on segment text only (By svmovo, Dec 20)
+// ---- Fix All: the fixer plus the saved rules, on segment text only (By svmovo, Dec 21)
 (function () {
   var btn = document.getElementById('fixall'), msg = document.getElementById('fixmsg');
   if (!btn) return;
-  function fixFn(rules) {
-    if (typeof window.fixText !== 'function') return null;
-    function segs() {
-      var out = [], list = document.querySelectorAll('textarea[data-field="text"], textarea.pw-seg-text, textarea[aria-label^="Segment "][aria-label$=" text"]');
-      for (var i = 0; i < list.length; i++) out.push(list[i]);
-      if (!out.length) {
-        var rows = document.querySelectorAll('tr.pw-seg textarea, [data-seg-row] textarea');
-        for (var j = 0; j < rows.length; j++) out.push(rows[j]);
-      }
-      return out;
-    }
-    function writeSeg(ta, newText) {
-      var w = ta.ownerDocument.defaultView || window;
-      try {
-        ta.focus();
-        ta.setSelectionRange(0, (ta.value || '').length);
-        var ok = ta.ownerDocument.execCommand('insertText', false, newText);
-        if (ok && ta.value === newText) { try { ta.blur(); } catch (x) {} return true; }
-      } catch (e) {}
-      try {
-        Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(ta, newText);
-        ta.dispatchEvent(new w.Event('input', { bubbles: true }));
-        ta.dispatchEvent(new w.Event('change', { bubbles: true }));
-      } catch (e2) {}
-      return ta.value === newText;
-    }
-    var all = segs(), changed = [], skipped = [], reverted = 0;
-    for (var i = 0; i < all.length; i++) {
-      var ta = all[i], v = ta.value || '';
-      if (!v) continue;
-      var out = window.fixText(v);
-      (rules || []).forEach(function (r) {
-        if (!r || !r.from) return;
-        if (String(r.from).length === 1 && !r.allowSingle) { if (skipped.indexOf(r.from) < 0) skipped.push(r.from); return; }
-        if (typeof window.pwtReplaceWord === 'function') out = window.pwtReplaceWord(out, r.from, r.to || '', !!r.inside).text;
-        else out = out.split(r.from).join(r.to || '');
-      });
-      if (!out || out === v) continue;
-      var stuck = writeSeg(ta, out);
-      if (!stuck) reverted++;
-      changed.push({ i: i, before: v, after: out, n: 0, stuck: stuck });
-    }
-    return { changed: changed, skipped: skipped, reverted: reverted };
-  }
   btn.onclick = async function () {
     if (msg) { msg.textContent = "Working…"; msg.className = 'note'; }
     try {
       var tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       var tab = tabs && tabs[0]; if (!tab) throw new Error("No tab");
-      var have = await pwtEnsure(tab.id, 'fix');
-      if (!have.ok) { if (msg) { msg.textContent = pwtWhy({ missing: true, why: have.why, error: have.error, what: have.what }); msg.className = 'note err'; } return; }
+      var fx = (typeof window.fixText === 'function') ? window.fixText : null;
+      var rp = (typeof window.pwtReplaceWord === 'function') ? window.pwtReplaceWord : null;
+      if (!fx) { if (msg) { msg.textContent = "The fixer did not load in this panel. Close the panel and open it again."; msg.className = 'note err'; } return; }
       var st = await chrome.storage.local.get({ pwtRules: [] });
-      var res = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: fixFn, args: [Array.isArray(st.pwtRules) ? st.pwtRules : []] });
-      var total = 0, missing = false, skipped = [], frames = [], reverted = 0;
-      (res || []).forEach(function (r) {
-        if (!r) return;
-        if (r.result === null) { missing = true; return; }
-        var o = r.result || {};
-        reverted += o.reverted || 0;
-        if (o.changed && o.changed.length) { frames.push({ frameId: r.frameId, changed: o.changed }); total += o.changed.length; }
-        (o.skipped || []).forEach(function (x) { if (skipped.indexOf(x) < 0) skipped.push(x); });
+      var rules = Array.isArray(st.pwtRules) ? st.pwtRules : [];
+      var frames = await pwtAllFrames(tab.id, pwtReadFn, { sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+      var plan = [], found = 0, skipped = [];
+      frames.forEach(function (r) {
+        var segs = (r && r.result && r.result.segs) || [];
+        found += segs.length;
+        var items = [];
+        segs.forEach(function (s) {
+          if (!s.v) return;
+          var out = fx(s.v);
+          rules.forEach(function (rule) {
+            if (!rule || !rule.from) return;
+            if (String(rule.from).length === 1 && !rule.allowSingle) { if (skipped.indexOf(rule.from) < 0) skipped.push(rule.from); return; }
+            out = rp ? rp(out, rule.from, rule.to || '', !!rule.inside).text : out.split(rule.from).join(rule.to || '');
+          });
+          if (!out || out === s.v) return;
+          items.push({ i: s.i, before: s.v, after: out, n: 0 });
+        });
+        if (items.length) plan.push({ frameId: r.frameId, items: items });
       });
+      if (!found) { if (msg) { msg.textContent = pwtNoBoxLine(frames); msg.className = 'note err'; } return; }
+      if (!plan.length) {
+        for (var q = 0; q < frames.length; q++) { try { await pwtOneFrame(tab.id, frames[q].frameId, pwtCleanFn, null); } catch (e) {} }
+      }
+      var total = 0, putBack = 0, gone = 0, written = [];
+      for (var k = 0; k < plan.length; k++) {
+        var wr = await pwtOneFrame(tab.id, plan[k].frameId, pwtWriteFn, { items: plan[k].items, sel: PWT_SEG_SEL, sel2: PWT_SEG_SEL2 });
+        putBack += wr.putBack || 0; gone += wr.gone || 0;
+        total += plan[k].items.length;
+        written.push({ frameId: plan[k].frameId, changed: plan[k].items });
+      }
+      await pwtSleep(260);
+      var back = 0;
+      for (var v = 0; v < written.length; v++) {
+        var chk = await pwtOneFrame(tab.id, written[v].frameId, pwtVerifyFn, written[v].changed);
+        back += chk.reverted || 0;
+      }
       if (msg) {
-        var line = missing ? "fix.js answered but fixText is missing in every frame"
-          : (total ? ("Fixed " + total + " segments") : "No segment needed fixing");
-        if (!missing && skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
-        if (!missing && reverted) line += " · " + reverted + " segment(s) the page put back";
+        var line = total ? ("Fixed " + total + " segments") : "No segment needed fixing";
+        if (skipped.length) line += " · skipped one-character rules: " + skipped.join(' , ') + " (switch one on in My edits if you want it)";
+        if (back) line += " · " + back + " the page put back";
+        if (gone) line += " · " + gone + " changed while the run was going, left alone";
         msg.textContent = line;
-        msg.className = 'note ' + (missing ? 'err' : (total ? 'ok' : ''));
+        msg.className = 'note ' + (total ? 'ok' : '');
       }
     } catch (e) { if (msg) { msg.textContent = "Couldn't: " + String(e && e.message || e); msg.className = 'note err'; } }
   };
@@ -1223,7 +1305,7 @@ async function pwtRunAllFrames(tabId, kind) {
     list.innerHTML = '';
     if (!rules.length) {
       var e = document.createElement('div'); e.className = 'rnote';
-      e.textContent = 'No permanent rules yet. Tick «Save it as a permanent rule» in Replace to add one.';
+      e.textContent = 'No permanent rules yet. Every pair you replace in the unit is saved here on its own.';
       list.appendChild(e); return;
     }
     var order = rules.map(function (r, i) { return i; });
